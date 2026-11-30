@@ -1,0 +1,19 @@
+{
+  "name": "Minilab Stock",
+  "short_name": "Minilab",
+  "description": "Stock de medios de cultivo y caldos de Minilab TNT Osorno",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#0e7c86",
+  "lang": "es-CL",
+  "categories": ["business", "productivity", "medical"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
