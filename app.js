@@ -106,6 +106,9 @@ function applyTheme(){const t=THEMES.find(x=>x.id===S.perfil.tema)||THEMES[0],r=
  const fo=FONTS.find(x=>x.id===S.perfil.fuente)||FONTS[0];r.style.setProperty('--fh',`'${fo.h}',system-ui,sans-serif`);r.style.setProperty('--fb',`'${fo.b}',system-ui,sans-serif`);
  const m=S.perfil.modo;if(m==='claro')r.dataset.theme='light';else if(m==='oscuro')r.dataset.theme='dark';else r.removeAttribute('data-theme');
  const mt=document.querySelector('meta[name=theme-color]');if(mt)mt.content=t.c;try{TBL.headStyles.fillColor=TC()}catch(e){}}
+function clientesHTML(){const l=clientes();return`<section class="card" style="margin-top:16px"><h2>Clientes frecuentes</h2><p class="muted">Se usan al despachar para no escribirlos cada vez. Los que despachas se agregan solos.</p>
+ <div class="row" style="margin-bottom:12px"><input id="cli-new" placeholder="Nombre del cliente" style="flex:1 1 200px;max-width:340px" aria-label="Nuevo cliente"><button class="btn" data-act="cli-add">${ic('plus')} Agregar</button></div>
+ ${l.length?`<ul class="list">${l.map(c=>`<li><span class="grow"><b>${esc(c)}</b></span><button class="icb" data-act="cli-del" data-v="${esc(c)}" aria-label="Quitar ${esc(c)}" title="Quitar">×</button></li>`).join('')}</ul>`:'<p class="muted">Aún no hay clientes guardados.</p>'}</section>`}
 function coloresHTML(){const p=S.perfil,tid=(THEMES.find(x=>x.id===p.tema)||THEMES[0]).id,fid=(FONTS.find(x=>x.id===p.fuente)||FONTS[0]).id;
  return`<section class="card" style="margin-top:16px"><h2>Colores</h2><p class="muted">Elige el diseño de la app. También cambia el color de los informes en PDF.</p>
  <div class="swatches">${THEMES.map(t=>`<button class="swb${t.id===tid?' on':''}" data-act="theme" data-id="${t.id}" aria-label="${esc(t.n)}"><span class="sw" style="--c:${t.c}"></span><small>${esc(t.n)}</small></button>`).join('')}</div>
@@ -192,7 +195,7 @@ async function anular(id){const m=S.movs.find(x=>x.id===id);if(!m||m.anulado)ret
 /* ========== router y render ========== */
 const NAV=[['inicio','Inicio','home'],['stock','Stock','dish'],['elaborar','Elaborar','flask'],['insumos','Insumos','box'],['historial','Historial','clock'],['calculadora','Calculadora','calc'],['exportar','Exportar','down'],['perfil','Perfil','user']];
 let cur='inicio';
-const F={desp:{},elab:{pid:'',n:'',vol:'',merma:'',fecha:today(),lote:'',vence:'',nota:''},venta:{pid:'',q:'',precio:'',cliente:'',fecha:today(),nota:''},hist:{tipo:'',mes:'',q:''},stock:{q:'',cat:''},ins:{q:''},calc:{c_conc:'',c_vol:'',u_vol:'',u_vu:'20',u_m:'5',d_c1:'',d_v1:'',d_c2:'',d_v2:'',r_g:'500',r_conc:'',r_vu:'20'},exp:{mes:mesKey()}};
+const F={desp:{},elab:{pid:'',n:'',vol:'',merma:'',fecha:today(),lote:'',vence:'',nota:''},venta:{pid:'',q:'',precio:'',cliente:'',fecha:today(),nota:''},hist:{tipo:'',mes:'',q:''},stock:{q:'',cat:'',lot:''},ins:{q:''},calc:{c_conc:'',c_vol:'',u_vol:'',u_vu:'20',u_m:'5',d_c1:'',d_v1:'',d_c2:'',d_v2:'',r_g:'500',r_conc:'',r_vu:'20'},exp:{mes:mesKey()}};
 let chartMode='p',pending=false,chartRO=null;
 function navHTML(mobile){const items=mobile?[...NAV.slice(0,4),['mas','Más','grid']]:NAV;const more=['historial','calculadora','exportar','perfil','mas'];
  return items.map(([k,l,i])=>`<a href="#${k}" class="${cur===k||(mobile&&k==='mas'&&more.includes(cur))?'on':''}">${ic(i)}<span>${l}</span></a>`).join('')}
@@ -234,13 +237,15 @@ inicio(){
 stock(){
  const f=F.stock;
  const list=prods().filter(p=>(!f.cat||catOf(p)===f.cat)&&(!f.q||norm(p.nombre+' '+p.codigo).includes(norm(f.q))));
- const lotes=S.lotes.filter(l=>Number(l.restante)>0).sort((a,b)=>(a.vence||'').localeCompare(b.vence||''));
+ const act=S.lotes.filter(l=>Number(l.restante)>0),xv=act.filter(l=>{const d=daysTo(l.vence);return d>=0&&d<=30}),vv=act.filter(l=>daysTo(l.vence)<0),lf=f.lot||'';
+ const lotes=(lf==='xv'?xv:lf==='v'?vv:act).slice().sort((a,b)=>(a.vence||'').localeCompare(b.vence||''));
  return`<div class="vh"><div><h1>Stock de productos</h1><p>${nf(prods().reduce((s,p)=>s+stockDe(p.id),0))} unidades en ${S.productos.length} productos</p></div>
  <div class="row"><button class="btn ghost" data-act="speak-stock">${ic('spk')} Escuchar stock</button><button class="btn" data-act="prod-new">${ic('plus')} Producto</button></div></div>
  <div class="row" style="margin-bottom:16px">${sbox('stock.q',f.q,'Buscar producto o código')}<div class="chips">${[['','Todos'],...CATS.map(c=>[c,c])].map(([v,l])=>`<button data-act="scat" data-v="${esc(v)}" class="${f.cat===v?'on':''}">${esc(l)}</button>`).join('')}</div></div>
  ${list.length?`<div class="pgrid">${list.map(pcard).join('')}</div>`:`<div class="card empty"><h2>${S.productos.length?'Sin resultados':'Aún no tienes productos'}</h2><p>${S.productos.length?'Prueba con otra búsqueda o categoría.':'Carga el catálogo base o crea tu primer producto.'}</p>${S.productos.length?'':'<button class="btn" data-act="seed">Cargar catálogo base</button>'}</div>`}
- <section class="card" style="margin-top:18px"><div class="card-h"><h2>Lotes activos</h2><span class="muted small">ordenados por vencimiento</span></div>
- ${lotes.length?`<table class="stack"><thead><tr><th>Lote</th><th>Producto</th><th>Elaborado</th><th>Vence</th><th class="n">Inicial</th><th class="n">Disponible</th><th></th></tr></thead><tbody>${lotes.map(l=>{const p=P(l.productoId),d=daysTo(l.vence);return`<tr><td><b>${esc(l.codigo)}</b></td><td>${esc(p?p.nombre:'—')}${l.marcas?`<div class="small muted">${esc(l.marcas)}</div>`:''}</td><td>${fdate(l.fecha)}</td><td>${fdate(l.vence)} ${d<0?'<span class="chip bad">Vencido</span>':d<=7?`<span class="chip warn">${d} d</span>`:''}</td><td class="n">${nf(l.cantidad)}</td><td class="n"><b>${nf(l.restante)}</b></td><td><button class="btn sm danger" data-act="merma" data-id="${esc(l.id)}">Descartar</button></td></tr>`}).join('')}</tbody></table>`:'<p class="muted">No hay lotes con unidades disponibles.</p>'}</section>`},
+ <section class="card" style="margin-top:18px"><div class="card-h"><h2>Lotes</h2><span class="muted small">ordenados por vencimiento</span></div>
+ <div class="chips sm" style="margin-bottom:10px">${[['','Activos',act.length],['xv','Por vencer',xv.length],['v','Vencidos',vv.length]].map(([v,l,n])=>`<button data-act="slot" data-v="${v}" class="${lf===v?'on':''}">${l} · ${n}</button>`).join('')}</div>
+ ${lotes.length?`<table class="stack"><thead><tr><th>Lote</th><th>Producto</th><th>Elaborado</th><th>Vence</th><th class="n">Inicial</th><th class="n">Disponible</th><th></th></tr></thead><tbody>${lotes.map(l=>{const p=P(l.productoId),d=daysTo(l.vence);return`<tr><td><b>${esc(l.codigo)}</b></td><td>${esc(p?p.nombre:'—')}${l.marcas?`<div class="small muted">${esc(l.marcas)}</div>`:''}</td><td>${fdate(l.fecha)}</td><td>${fdate(l.vence)} ${d<0?`<span class="chip bad">Vencido hace ${-d} d</span>`:d<=30?`<span class="chip warn">Vence en ${d} d</span>`:''}</td><td class="n">${nf(l.cantidad)}</td><td class="n"><b>${nf(l.restante)}</b></td><td><button class="btn sm danger" data-act="merma" data-id="${esc(l.id)}">Descartar</button></td></tr>`}).join('')}</tbody></table>`:`<p class="muted">${lf==='xv'?'No hay lotes por vencer en los próximos 30 días.':lf==='v'?'No hay lotes vencidos. Todo en orden.':'No hay lotes con unidades disponibles.'}</p>`}</section>`},
 insumos(){
  const f=F.ins;const list=insums().filter(x=>!f.q||norm(x.nombre+' '+x.tipo+' '+(x.marca||'')+' '+x.proveedor).includes(norm(f.q)));
  const val=S.insumos.reduce((s,x)=>s+Math.max(0,Number(x.cantidad||0))*Number(x.costo||0),0);
@@ -298,7 +303,7 @@ perfil(){const p=S.perfil;
  <div class="row"><label class="btn">Subir logo<input type="file" accept="image/*" id="logoin" hidden></label>${S.logo?'<button class="btn ghost" data-act="logo-reset">Usar logo genérico</button>':''}</div>
  <h2 style="margin-top:24px">Datos</h2><p class="muted small">${Store.mode==='nube'?'Sesión: <b>'+esc(Store.user&&Store.user.email)+'</b>. Los datos se guardan en la nube, funcionan sin señal y se sincronizan solos.':'Los datos se guardan solo en este teléfono. Exporta un respaldo de vez en cuando desde Exportar.'}</p>
  <div class="row"><button class="btn ghost" data-act="seed">Cargar catálogo base</button>${Store.mode==='nube'?'<button class="btn danger" data-act="logout">Cerrar sesión</button>':''}</div>
- <h2 style="margin-top:24px">Instalar en el teléfono</h2><p class="muted small">${matchMedia('(display-mode: standalone)').matches?'La app ya está instalada en este dispositivo.':INSTALL?'Toca el botón para instalar Minilab Stock como app.':'En Chrome: menú ⋮ › «Instalar app» o «Agregar a la pantalla principal».'}</p>${INSTALL&&!matchMedia('(display-mode: standalone)').matches?'<button class="btn amber" data-act="install">Instalar app</button>':''}</section></div>${coloresHTML()}`},
+ <h2 style="margin-top:24px">Instalar en el teléfono</h2><p class="muted small">${matchMedia('(display-mode: standalone)').matches?'La app ya está instalada en este dispositivo.':INSTALL?'Toca el botón para instalar Minilab Stock como app.':'En Chrome: menú ⋮ › «Instalar app» o «Agregar a la pantalla principal».'}</p>${INSTALL&&!matchMedia('(display-mode: standalone)').matches?'<button class="btn amber" data-act="install">Instalar app</button>':''}</section></div>${clientesHTML()}${coloresHTML()}`},
 mas(){return`<div class="vh"><div><h1>Más</h1></div></div><div class="morel">${NAV.slice(4).map(([k,l,i])=>`<a href="#${k}">${ic(i)}${l}</a>`).join('')}</div>`}
 };
 function sbox(key,val,ph){return`<div class="sbox"><input data-f="${key}" value="${esc(val)}" placeholder="${esc(ph)}" aria-label="${esc(ph)}"><button class="icb" data-act="vsearch" data-key="${key}" title="Buscar por voz" aria-label="Buscar por voz">${ic('mic')}</button></div>`}
@@ -407,14 +412,18 @@ function openIngreso(id){const x=I(id);if(!x)return;modal('Ingreso de '+esc(x.no
 async function saveIngreso(id){const x=I(id),d=Object.fromEntries(new FormData($('#gf')));const q=num(d.cant),t=num(d.total);if(!(q>0)){toast('Ingresa la cantidad','bad');return}
  const o={...x,cantidad:R(Number(x.cantidad||0)+q,3),proveedor:d.proveedor||x.proveedor,lote:d.lote||x.lote,vence:d.vence||x.vence};if(t>0)o.costo=R(t/q,4);
  closeModal();await Store.put('insumos',o);await Store.put('movs',{id:uid(),tipo:'compra',fecha:(d.fecha||today())+'T'+nowTime(),insumoId:id,insumo:x.nombre,unidad:x.unidad,cantidad:q,delta:q,monto:t>0?t:0,detalle:[d.proveedor,d.lote&&'lote '+d.lote].filter(Boolean).join(' · '),usuario:S.perfil.nombre});toast('Ingreso registrado');render()}
-const clientes=()=>[...new Set(S.movs.map(m=>(m.cliente||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+const clientes=()=>{const cnt={};S.movs.forEach(m=>{const c=(m.cliente||'').trim();if(c&&!m.anulado)cnt[norm(c)]=(cnt[norm(c)]||0)+1});const base=Array.isArray(S.perfil.clientes)?S.perfil.clientes:[...new Set(S.movs.map(m=>(m.cliente||'').trim()).filter(Boolean))];
+ return base.slice().sort((a,b)=>(cnt[norm(b)]||0)-(cnt[norm(a)]||0)||a.localeCompare(b))};
+async function saveClientes(arr){await Store.cfg('perfil',{...S.perfil,clientes:arr})}
+async function addCliente(n){n=(n||'').trim();if(!n)return false;const l=clientes();if(l.some(x=>norm(x)===norm(n)))return false;await saveClientes([...l,n]);return true}
 function openDesp(id){const p=P(id);if(!p)return;const s=stockDe(id);
- modal('Despachar '+esc(p.nombre),`<form id="df"><p>Disponible: <b>${nf(s)} ${esc(plural(p.formato,s))}</b>. Se descuenta primero lo que vence antes.</p><div class="fgrid">${fld('Cantidad a despachar',`<input name="q" inputmode="numeric" autofocus placeholder="Ej: 300">`)}${fld('Cliente',`<input name="cliente" list="dl-cli" autocomplete="off" placeholder="Ej: Ria Austral"><datalist id="dl-cli">${clientes().map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`)}${fld('Fecha',`<input type="date" name="fecha" value="${today()}">`)}${fld('Nota',`<input name="nota" placeholder="Opcional (guía, orden, etc.)">`)}</div></form>`,
+ modal('Despachar '+esc(p.nombre),`<form id="df"><p>Disponible: <b>${nf(s)} ${esc(plural(p.formato,s))}</b>. Se descuenta primero lo que vence antes.</p><div class="fgrid">${fld('Cantidad a despachar',`<input name="q" inputmode="numeric" autofocus placeholder="Ej: 300">`)}<div class="fx" style="grid-column:1/-1"><span>Cliente</span><input name="cliente" autocomplete="off" placeholder="Toca uno frecuente o escribe uno nuevo">${clientes().length?`<div class="chips" style="margin-top:8px;flex-basis:auto">${clientes().map(c=>`<button type="button" data-act="cli-pick" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`:'<p class="small muted" style="margin:6px 0 0">Los clientes que uses se guardan solos como frecuentes.</p>'}</div>${fld('Fecha',`<input type="date" name="fecha" value="${today()}">`)}${fld('Nota',`<input name="nota" placeholder="Opcional (guía, orden, etc.)">`)}</div></form>`,
  `<button class="btn ghost" data-act="mclose">Cancelar</button><button class="btn" data-act="desp-save" data-id="${esc(id)}">Despachar</button>`)}
 async function doDesp(f){const p=P(f.pid);if(!p){toast('Elige un producto','bad');return false}const q=num(f.q);if(!(q>0)){toast('Ingresa la cantidad a despachar','bad');return false}
  if(!(f.cliente||'').trim()){toast('Escribe el cliente','bad');return false}
  const disp=stockDe(p.id);if(q>disp){toast(`Solo hay ${nf(disp)} ${plural(p.formato,disp)} de ${p.nombre}`,'bad');speakIf(`No alcanza. Solo hay ${nf(disp)} de ${p.nombre}.`);return false}
  const{plan}=planFIFO(p.id,q);for(const x of plan){const l=S.lotes.find(y=>y.id===x.loteId);await Store.put('lotes',{...l,restante:R(Number(l.restante)-x.cant,2)})}
+ await addCliente(f.cliente);
  await Store.put('movs',{id:uid(),tipo:'despacho',fecha:(f.fecha||today())+'T'+nowTime(),productoId:p.id,producto:p.nombre,cantidad:q,cliente:f.cliente.trim(),lotes:plan,detalle:f.nota||'',usuario:S.perfil.nombre});
  toast(`Despachado: ${nf(q)} ${plural(p.formato,q)} a ${f.cliente.trim()}`);
  speakIf(`Despacho registrado. Quedan ${nf(stockDe(p.id))} ${plural(p.formato,stockDe(p.id))} de ${p.nombre}.`);return true}
@@ -611,6 +620,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'prod-save':saveProd(id);break;
  case 'prod-del':{const p=P(id);closeModal();confirmBox('Eliminar producto',`<p>Se eliminará <b>${esc(p.nombre)}</b> y sus lotes. El historial se conserva.</p>`,'Eliminar',async()=>{for(const l of S.lotes.filter(l=>l.productoId===id))await Store.del('lotes',l.id);await Store.del('productos',id);toast('Producto eliminado');render()});break}
  case 'prod-fechas':openFechas(id);break;
+ case 'cli-pick':{const i=document.querySelector('#df [name=cliente]');if(i){i.value=b.dataset.v;document.querySelectorAll('#df .chips button').forEach(x=>x.classList.toggle('on',x===b))}break}
+ case 'cli-add':{const i=$('#cli-new');if(i&&i.value.trim())addCliente(i.value).then(ok=>{toast(ok?'Cliente guardado':'Ese cliente ya está en la lista',ok?'':'bad');render()});break}
+ case 'cli-del':saveClientes(clientes().filter(x=>x!==b.dataset.v)).then(()=>{toast('Cliente quitado');render()});break;
  case 'prod-desp':openDesp(id);break;
  case 'desp-save':{const d=Object.fromEntries(new FormData($('#df')));doDesp({...d,pid:id}).then(ok=>{if(ok){closeModal();render()}});break}
  case 'v-desp':doDesp(F.desp).then(ok=>{if(ok){$('#vres').innerHTML='<div class="alert ok">Despacho registrado.</div>';render()}});break;
@@ -633,6 +645,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'anular':{const m=S.movs.find(x=>x.id===id);confirmBox('Anular movimiento',`<p>Se anulará este movimiento y se restituirá el stock correspondiente. Quedará tachado en el historial.</p>`,'Anular',()=>anular(id).then(render));break}
  case 'mclose':closeModal();break;
  case 'vsearch':voiceSearch(b.dataset.key,b);break;
+ case 'slot':F.stock.lot=b.dataset.v;render();break;
  case 'scat':F.stock.cat=b.dataset.v;render();break;
  case 'fuente':Store.cfg('perfil',{...S.perfil,fuente:b.dataset.id});render();break;
  case 'theme':Store.cfg('perfil',{...S.perfil,tema:id});render();break;
