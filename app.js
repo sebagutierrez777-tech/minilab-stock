@@ -46,12 +46,17 @@ const S={productos:[],insumos:[],lotes:[],movs:[],perfil:{...DEFP},logo:null};
 const COLS=['productos','insumos','lotes','movs'];
 let DICT=null,TTS=null,DL={save:fileSave},LASTFILE=null,INSTALL=null;
 const LKEY='minilabStock.v1';
-const Store={mode:'cargando',db:null,chains:{},
+const CKEY='minilab.cache';let cacheT=null;
+function saveCacheSoon(){clearTimeout(cacheT);cacheT=setTimeout(()=>{try{localStorage.setItem(CKEY,JSON.stringify({productos:S.productos,insumos:S.insumos,lotes:S.lotes,movs:S.movs.slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).slice(0,400),perfil:S.perfil,logo:S.logo}))}catch(e){}},900)}
+function readCache(){try{return JSON.parse(localStorage.getItem(CKEY)||'null')}catch(e){return null}}
+const Store={mode:'cargando',db:null,chains:{},ready:null,_ok:null,
  unsubs:[],user:null,
  async init(){
   DICT=webDict();wireDict();vUI();
+  this.ready=new Promise(r=>{this._ok=r});
   const cfg=window.FIREBASE_CONFIG;
-  if(!cfg||!cfg.apiKey){this.mode='local';this.loadLocal();setSync('local');render();return}
+  const cc=cfg&&cfg.apiKey?readCache():null;if(cc){COLS.forEach(c=>S[c]=Array.isArray(cc[c])?cc[c]:[]);S.perfil={...DEFP,...(cc.perfil||{})};S.logo=cc.logo||null;this.mode='cache';applyLogo();render()}
+  if(!cfg||!cfg.apiKey){this.mode='local';this.loadLocal();setSync('local');this._ok();render();return}
   setSync('');
   try{
    const B='https://www.gstatic.com/firebasejs/10.12.2/';
@@ -60,9 +65,9 @@ const Store={mode:'cargando',db:null,chains:{},
    try{db=ff.initializeFirestore(app,{localCache:ff.persistentLocalCache({tabManager:ff.persistentMultipleTabManager()})})}catch(e){db=ff.getFirestore(app)}
    this.fs=ff;this.fsdb=db;this.fu=fu;this.auth=fu.getAuth(app);
    fu.onAuthStateChanged(this.auth,u=>{this.unsubs.forEach(f=>f());this.unsubs=[];
-    if(!u){this.user=null;this.mode='login';COLS.forEach(c=>S[c]=[]);setSync('');render();return}
-    this.user=u;this.mode='nube';this.subscribe(u.uid)});
-  }catch(e){this.mode='local';this.loadLocal();setSync('err');toast('No se pudo conectar con la nube. Usando los datos del teléfono.','bad');render()}
+    if(!u){this.user=null;this.mode='login';try{localStorage.removeItem(CKEY)}catch(e){}COLS.forEach(c=>S[c]=[]);setSync('');this._ok();render();return}
+    this.user=u;this.mode='nube';this._ok();this.subscribe(u.uid)});
+  }catch(e){if(this.mode!=='cache'){this.mode='local';this.loadLocal()}else this.mode='nube-off';this._ok();setSync('err');toast('No se pudo conectar con la nube. Usando los datos del teléfono.','bad');render()}
  },
  subscribe(uid){const fs=this.fs,db=this.fsdb;let first=true;const timer=setTimeout(()=>setSync('lento'),10000);
   COLS.forEach(c=>this.unsubs.push(fs.onSnapshot(fs.collection(db,'u',uid,c),s=>{S[c]=s.docs.map(d=>({...d.data(),id:d.id}));
@@ -74,11 +79,11 @@ const Store={mode:'cargando',db:null,chains:{},
  loadLocal(){try{const j=JSON.parse(localStorage.getItem(LKEY)||'null');if(j){COLS.forEach(c=>S[c]=Array.isArray(j[c])?j[c]:[]);S.perfil={...DEFP,...(j.perfil||{})};S.logo=j.logo||null}}catch(e){}applyLogo()},
  saveLocal(){try{localStorage.setItem(LKEY,JSON.stringify({productos:S.productos,insumos:S.insumos,lotes:S.lotes,movs:S.movs,perfil:S.perfil,logo:S.logo}))}catch(e){toast('No se pudo guardar en este navegador','bad')}},
  q(key,fn){const p=(this.chains[key]||Promise.resolve()).then(fn).catch(e=>{toast(e&&e.code==='quota_exceeded'?'La base de datos está llena: exporta y elimina registros antiguos.':'No se pudo guardar ('+(e&&e.code||'error')+')','bad')});this.chains[key]=p;return p},
- put(col,obj){const o=JSON.parse(JSON.stringify(obj));const a=S[col].slice();const i=a.findIndex(x=>x.id===o.id);if(i>=0)a[i]=o;else a.push(o);S[col]=a;
+ put(col,obj){if(this.mode==='cache')return this.ready.then(()=>this.put(col,obj));const o=JSON.parse(JSON.stringify(obj));const a=S[col].slice();const i=a.findIndex(x=>x.id===o.id);if(i>=0)a[i]=o;else a.push(o);S[col]=a;
   if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}
   const {id,...body}=o;this.fs.setDoc(this.fs.doc(this.fsdb,'u',this.user.uid,col,id),body).catch(e=>toast('No se pudo guardar en la nube ('+(e&&e.code||'error')+')','bad'));return Promise.resolve()},
- del(col,id){S[col]=S[col].filter(x=>x.id!==id);if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}this.fs.deleteDoc(this.fs.doc(this.fsdb,'u',this.user.uid,col,id)).catch(()=>toast('No se pudo borrar en la nube','bad'));return Promise.resolve()},
- cfg(id,body){if(id==='perfil')S.perfil={...DEFP,...body};if(id==='logo')S.logo=body.data||null;applyLogo();
+ del(col,id){if(this.mode==='cache')return this.ready.then(()=>this.del(col,id));S[col]=S[col].filter(x=>x.id!==id);if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}this.fs.deleteDoc(this.fs.doc(this.fsdb,'u',this.user.uid,col,id)).catch(()=>toast('No se pudo borrar en la nube','bad'));return Promise.resolve()},
+ cfg(id,body){if(this.mode==='cache')return this.ready.then(()=>this.cfg(id,body));if(id==='perfil')S.perfil={...DEFP,...body};if(id==='logo')S.logo=body.data||null;applyLogo();
   if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}this.fs.setDoc(this.fs.doc(this.fsdb,'u',this.user.uid,'cfg',id),body).catch(e=>toast('No se pudo guardar en la nube ('+(e&&e.code||'error')+')','bad'));return Promise.resolve()}
 };
 function setSync(m){const el=$('#sync');el.className='sync'+(m==='ok'?' ok':m==='err'?' err':'');el.querySelector('span').textContent={ok:'Guardado en la nube',local:'Guardado en el teléfono',lento:'Sin señal: sincroniza después',err:'Sin conexión con la nube'}[m]||'Conectando…'}
@@ -105,7 +110,7 @@ function applyTheme(){const t=THEMES.find(x=>x.id===S.perfil.tema)||THEMES[0],r=
  r.style.setProperty('--teal',t.c);r.style.setProperty('--teal2',`light-dark(${t.l},${t.d})`);r.style.setProperty('--soft',`light-dark(${t.s},${t.sd})`);
  const fo=FONTS.find(x=>x.id===S.perfil.fuente)||FONTS[0];r.style.setProperty('--fh',`'${fo.h}',system-ui,sans-serif`);r.style.setProperty('--fb',`'${fo.b}',system-ui,sans-serif`);
  const m=S.perfil.modo;if(m==='claro')r.dataset.theme='light';else if(m==='oscuro')r.dataset.theme='dark';else r.removeAttribute('data-theme');
- const mt=document.querySelector('meta[name=theme-color]');if(mt)mt.content=t.c;try{TBL.headStyles.fillColor=TC()}catch(e){}}
+ const mt=document.querySelector('meta[name=theme-color]');if(mt)mt.content=t.c;try{localStorage.setItem('minilab.look',JSON.stringify({c:t.c,l:t.l,d:t.d,s:t.s,sd:t.sd,fh:`'${fo.h}',system-ui,sans-serif`,fb:`'${fo.b}',system-ui,sans-serif`,m:S.perfil.modo||''}))}catch(e){}try{TBL.headStyles.fillColor=TC()}catch(e){}}
 function clientesHTML(){const l=clientes();return`<section class="card" style="margin-top:16px"><h2>Clientes frecuentes</h2><p class="muted">Se usan al despachar para no escribirlos cada vez. Los que despachas se agregan solos.</p>
  <div class="row" style="margin-bottom:12px"><input id="cli-new" placeholder="Nombre del cliente" style="flex:1 1 200px;max-width:340px" aria-label="Nuevo cliente"><button class="btn" data-act="cli-add">${ic('plus')} Agregar</button></div>
  ${l.length?`<ul class="list">${l.map(c=>`<li><span class="grow"><b>${esc(c)}</b></span><button class="icb" data-act="cli-del" data-v="${esc(c)}" aria-label="Quitar ${esc(c)}" title="Quitar">×</button></li>`).join('')}</ul>`:'<p class="muted">Aún no hay clientes guardados.</p>'}</section>`}
@@ -195,15 +200,17 @@ async function anular(id){const m=S.movs.find(x=>x.id===id);if(!m||m.anulado)ret
 /* ========== router y render ========== */
 const NAV=[['inicio','Inicio','home'],['stock','Stock','dish'],['elaborar','Elaborar','flask'],['insumos','Insumos','box'],['historial','Historial','clock'],['calculadora','Calculadora','calc'],['exportar','Exportar','down'],['perfil','Perfil','user']];
 let cur='inicio';
-const F={desp:{},elab:{pid:'',n:'',vol:'',merma:'',fecha:today(),lote:'',vence:'',nota:''},venta:{pid:'',q:'',precio:'',cliente:'',fecha:today(),nota:''},hist:{tipo:'',mes:'',q:''},stock:{q:'',cat:'',lot:''},ins:{q:''},calc:{c_conc:'',c_vol:'',u_vol:'',u_vu:'20',u_m:'5',d_c1:'',d_v1:'',d_c2:'',d_v2:'',r_g:'500',r_conc:'',r_vu:'20'},exp:{mes:mesKey()}};
+const F={desp:{},elab:{pid:'',n:'',vol:'',merma:'',fecha:today(),lote:'',vence:'',nota:''},venta:{pid:'',q:'',precio:'',cliente:'',fecha:today(),nota:''},hist:{tipo:'',mes:'',q:''},stock:{q:'',cat:'',lot:'xv'},ins:{q:''},calc:{c_conc:'',c_vol:'',u_vol:'',u_vu:'20',u_m:'5',d_c1:'',d_v1:'',d_c2:'',d_v2:'',r_g:'500',r_conc:'',r_vu:'20'},exp:{mes:mesKey()}};
 let chartMode='p',pending=false,chartRO=null;
 function navHTML(mobile){const items=mobile?[...NAV.slice(0,4),['mas','Más','grid']]:NAV;const more=['historial','calculadora','exportar','perfil','mas'];
  return items.map(([k,l,i])=>`<a href="#${k}" class="${cur===k||(mobile&&k==='mas'&&more.includes(cur))?'on':''}">${ic(i)}<span>${l}</span></a>`).join('')}
 function schedule(){const a=document.activeElement;if(a&&$('#main').contains(a)&&a.matches('input,select,textarea')){pending=true;return}render()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pending){const a=document.activeElement;if(!(a&&$('#main').contains(a)&&a.matches('input,select,textarea'))){pending=false;render()}}},150));
-function render(){pending=false;document.body.classList.toggle('nolog',Store.mode==='login');if(Store.mode==='login'){$('#main').innerHTML=loginHTML();return}$('#side').innerHTML=navHTML(false);$('#bnav').innerHTML=navHTML(true);
+function render(){if(Store.mode==='nube')saveCacheSoon();pending=false;document.body.classList.toggle('nolog',Store.mode==='login');if(Store.mode==='login'){$('#main').innerHTML=loginHTML();return}$('#side').innerHTML=navHTML(false);$('#bnav').innerHTML=navHTML(true);
  const v=VIEWS[cur]||VIEWS.inicio;$('#main').innerHTML=v();after()}
-function route(){const h=(location.hash||'').slice(1);cur=VIEWS[h]?h:'inicio';render();window.scrollTo(0,0);const m=$('#main');m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter')}
+let routed=false;
+function route(){const h=(location.hash||'').slice(1);const go=(anim)=>{cur=VIEWS[h]?h:'inicio';render();window.scrollTo(0,0);const m=$('#main');m.classList.remove('enter');if(anim){void m.offsetWidth;m.classList.add('enter')}};
+ if(routed&&document.startViewTransition&&!matchMedia('(prefers-reduced-motion:reduce)').matches){try{document.startViewTransition(()=>go(false))}catch(e){go(true)}}else go(true);routed=true}
 window.addEventListener('hashchange',route);
 function after(){const on=document.querySelector('.chips .on');if(on){const c=on.parentElement;c.style.scrollBehavior='auto';c.scrollLeft=on.offsetLeft-(c.clientWidth-on.offsetWidth)/2;c.style.scrollBehavior=''}if(chartRO){chartRO.disconnect();chartRO=null}const box=$('#chart');if(box){chartRO=new ResizeObserver(drawChart);chartRO.observe(box)}}
 const opt=(v,l,sel)=>`<option value="${esc(v)}"${String(v)===String(sel)?' selected':''}>${esc(l)}</option>`;
@@ -237,15 +244,15 @@ inicio(){
 stock(){
  const f=F.stock;
  const list=prods().filter(p=>(!f.cat||catOf(p)===f.cat)&&(!f.q||norm(p.nombre+' '+p.codigo).includes(norm(f.q))));
- const act=S.lotes.filter(l=>Number(l.restante)>0),xv=act.filter(l=>{const d=daysTo(l.vence);return d>=0&&d<=30}),vv=act.filter(l=>daysTo(l.vence)<0),lf=f.lot||'';
- const lotes=(lf==='xv'?xv:lf==='v'?vv:act).slice().sort((a,b)=>(a.vence||'').localeCompare(b.vence||''));
+ const act=S.lotes.filter(l=>Number(l.restante)>0),xv=act.filter(l=>{const d=daysTo(l.vence);return d>=0&&d<=30}),vv=act.filter(l=>daysTo(l.vence)<0),lf=f.lot==='v'?'v':'xv';
+ const lotes=(lf==='v'?vv:xv).slice().sort((a,b)=>(a.vence||'').localeCompare(b.vence||''));
  return`<div class="vh"><div><h1>Stock de productos</h1><p>${nf(prods().reduce((s,p)=>s+stockDe(p.id),0))} unidades en ${S.productos.length} productos</p></div>
  <div class="row"><button class="btn ghost" data-act="speak-stock">${ic('spk')} Escuchar stock</button><button class="btn" data-act="prod-new">${ic('plus')} Producto</button></div></div>
  <div class="row" style="margin-bottom:16px">${sbox('stock.q',f.q,'Buscar producto o código')}<div class="chips">${[['','Todos'],...CATS.map(c=>[c,c])].map(([v,l])=>`<button data-act="scat" data-v="${esc(v)}" class="${f.cat===v?'on':''}">${esc(l)}</button>`).join('')}</div></div>
  ${list.length?`<div class="pgrid">${list.map(pcard).join('')}</div>`:`<div class="card empty"><h2>${S.productos.length?'Sin resultados':'Aún no tienes productos'}</h2><p>${S.productos.length?'Prueba con otra búsqueda o categoría.':'Carga el catálogo base o crea tu primer producto.'}</p>${S.productos.length?'':'<button class="btn" data-act="seed">Cargar catálogo base</button>'}</div>`}
  <section class="card" style="margin-top:18px"><div class="card-h"><h2>Lotes</h2><span class="muted small">ordenados por vencimiento</span></div>
- <div class="chips sm" style="margin-bottom:10px">${[['','Activos',act.length],['xv','Por vencer',xv.length],['v','Vencidos',vv.length]].map(([v,l,n])=>`<button data-act="slot" data-v="${v}" class="${lf===v?'on':''}">${l} · ${n}</button>`).join('')}</div>
- ${lotes.length?`<table class="stack"><thead><tr><th>Lote</th><th>Producto</th><th>Elaborado</th><th>Vence</th><th class="n">Inicial</th><th class="n">Disponible</th><th></th></tr></thead><tbody>${lotes.map(l=>{const p=P(l.productoId),d=daysTo(l.vence);return`<tr><td><b>${esc(l.codigo)}</b></td><td>${esc(p?p.nombre:'—')}${l.marcas?`<div class="small muted">${esc(l.marcas)}</div>`:''}</td><td>${fdate(l.fecha)}</td><td>${fdate(l.vence)} ${d<0?`<span class="chip bad">Vencido hace ${-d} d</span>`:d<=30?`<span class="chip warn">Vence en ${d} d</span>`:''}</td><td class="n">${nf(l.cantidad)}</td><td class="n"><b>${nf(l.restante)}</b></td><td><button class="btn sm danger" data-act="merma" data-id="${esc(l.id)}">Descartar</button></td></tr>`}).join('')}</tbody></table>`:`<p class="muted">${lf==='xv'?'No hay lotes por vencer en los próximos 30 días.':lf==='v'?'No hay lotes vencidos. Todo en orden.':'No hay lotes con unidades disponibles.'}</p>`}</section>`},
+ <div class="chips sm" style="margin-bottom:10px">${[['xv','Por vencer',xv.length],['v','Vencidos',vv.length]].map(([v,l,n])=>`<button data-act="slot" data-v="${v}" class="${lf===v?'on':''}">${l} · ${n}</button>`).join('')}</div>
+ ${lotes.length?`<table class="stack"><thead><tr><th>Lote</th><th>Producto</th><th>Elaborado</th><th>Vence</th><th class="n">Inicial</th><th class="n">Disponible</th><th></th></tr></thead><tbody>${lotes.map(l=>{const p=P(l.productoId),d=daysTo(l.vence);return`<tr><td><b>${esc(l.codigo)}</b></td><td>${esc(p?p.nombre:'—')}${l.marcas?`<div class="small muted">${esc(l.marcas)}</div>`:''}</td><td>${fdate(l.fecha)}</td><td>${fdate(l.vence)} ${d<0?`<span class="chip bad">Vencido hace ${-d} d</span>`:d<=30?`<span class="chip warn">Vence en ${d} d</span>`:''}</td><td class="n">${nf(l.cantidad)}</td><td class="n"><b>${nf(l.restante)}</b></td><td><button class="btn sm danger" data-act="merma" data-id="${esc(l.id)}">Descartar</button></td></tr>`}).join('')}</tbody></table>`:`<p class="muted">${lf==='v'?'No hay lotes vencidos. Todo en orden.':'No hay lotes por vencer en los próximos 30 días.'}</p>`}</section>`},
 insumos(){
  const f=F.ins;const list=insums().filter(x=>!f.q||norm(x.nombre+' '+x.tipo+' '+(x.marca||'')+' '+x.proveedor).includes(norm(f.q)));
  const val=S.insumos.reduce((s,x)=>s+Math.max(0,Number(x.cantidad||0))*Number(x.costo||0),0);
