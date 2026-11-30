@@ -1,13 +1,10 @@
 // Configuración de Firebase para Minilab Stock.
-// Mientras esto quede en null, la app guarda los datos solo en el teléfono.
-// Para activar la nube, reemplaza null por la configuración que entrega Firebase, por ejemplo:
-//
-// window.FIREBASE_CONFIG = {
-//   apiKey: "AIza...",
-//   authDomain: "minilab-stock.firebaseapp.com",
-//   projectId: "minilab-stock",
-//   storageBucket: "minilab-stock.appspot.com",
-//   messagingSenderId: "123456789",
-//   appId: "1:123456789:web:abc123"
-// };
-window.FIREBASE_CONFIG = null;
+// Estos datos no son secretos: los datos de la app los protegen las reglas de Firestore y el inicio de sesión.
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBOvlKV-pjirKMCxmeHpylepGk8b4bf8cE",
+  authDomain: "minilab-stock.firebaseapp.com",
+  projectId: "minilab-stock",
+  storageBucket: "minilab-stock.firebasestorage.app",
+  messagingSenderId: "75203237783",
+  appId: "1:75203237783:web:734c4233066ab8698616d2"
+};
