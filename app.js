@@ -84,19 +84,30 @@ const THEMES=[
  {id:'lab',n:'Laboratorio',c:'#0e7c86',l:'#0a5f67',d:'#5cc4cc',s:'#eef7f6',sd:'#16292b'},
  {id:'azul',n:'Azul clínico',c:'#1f6fb5',l:'#164f85',d:'#7fb8ee',s:'#eef4fb',sd:'#15222f'},
  {id:'violeta',n:'Violeta',c:'#6b4fbb',l:'#4f3a96',d:'#b7a2f5',s:'#f3f0fb',sd:'#1e1a2e'},
+ {id:'rosaclaro',n:'Rosado claro',c:'#e4678f',l:'#b83b66',d:'#f7a8c2',s:'#fdeff4',sd:'#2d1a22'},
+ {id:'fucsia',n:'Fucsia',c:'#c2188a',l:'#9a1070',d:'#f27ac9',s:'#fbeef7',sd:'#2c1527'},
  {id:'rosa',n:'Rosa MacConkey',c:'#c93a73',l:'#9c2756',d:'#f08ab3',s:'#fbeff4',sd:'#2b1822'},
  {id:'verde',n:'Verde agar',c:'#2e8b57',l:'#1f6a41',d:'#7fd6a1',s:'#edf7f1',sd:'#15271c'},
  {id:'naranja',n:'Naranja',c:'#c9650f',l:'#9a4c08',d:'#f6b26b',s:'#fdf3e8',sd:'#2a2014'},
  {id:'grafito',n:'Grafito',c:'#3b4a54',l:'#2b373f',d:'#a9bac4',s:'#f0f3f5',sd:'#1c2328'}];
+const FONTS=[
+ {id:'moderna',n:'Moderna',h:'Outfit',b:'Inter'},
+ {id:'redonda',n:'Redondeada',h:'Nunito',b:'Nunito'},
+ {id:'suave',n:'Suave',h:'Quicksand',b:'Quicksand'},
+ {id:'elegante',n:'Elegante',h:'Playfair Display',b:'Inter'},
+ {id:'clasica',n:'Clásica',h:'Lora',b:'Lora'},
+ {id:'pop',n:'Poppins',h:'Poppins',b:'Poppins'}];
 function hexRGB(h){const n=parseInt(h.slice(1),16);return[n>>16&255,n>>8&255,n&255]}
 const TC=()=>hexRGB((THEMES.find(x=>x.id===S.perfil.tema)||THEMES[0]).c);
 function applyTheme(){const t=THEMES.find(x=>x.id===S.perfil.tema)||THEMES[0],r=document.documentElement;
  r.style.setProperty('--teal',t.c);r.style.setProperty('--teal2',`light-dark(${t.l},${t.d})`);r.style.setProperty('--soft',`light-dark(${t.s},${t.sd})`);
+ const fo=FONTS.find(x=>x.id===S.perfil.fuente)||FONTS[0];r.style.setProperty('--fh',`'${fo.h}',system-ui,sans-serif`);r.style.setProperty('--fb',`'${fo.b}',system-ui,sans-serif`);
  const m=S.perfil.modo;if(m==='claro')r.dataset.theme='light';else if(m==='oscuro')r.dataset.theme='dark';else r.removeAttribute('data-theme');
  const mt=document.querySelector('meta[name=theme-color]');if(mt)mt.content=t.c;try{TBL.headStyles.fillColor=TC()}catch(e){}}
-function coloresHTML(){const p=S.perfil,tid=(THEMES.find(x=>x.id===p.tema)||THEMES[0]).id;
+function coloresHTML(){const p=S.perfil,tid=(THEMES.find(x=>x.id===p.tema)||THEMES[0]).id,fid=(FONTS.find(x=>x.id===p.fuente)||FONTS[0]).id;
  return`<section class="card" style="margin-top:16px"><h2>Colores</h2><p class="muted">Elige el diseño de la app. También cambia el color de los informes en PDF.</p>
  <div class="swatches">${THEMES.map(t=>`<button class="swb${t.id===tid?' on':''}" data-act="theme" data-id="${t.id}" aria-label="${esc(t.n)}"><span class="sw" style="--c:${t.c}"></span><small>${esc(t.n)}</small></button>`).join('')}</div>
+ <h3 style="margin:20px 0 8px">Tipo de letra</h3><div class="fontsel">${FONTS.map(f=>`<button class="fnb${f.id===fid?' on':''}" data-act="fuente" data-id="${f.id}"><b style="font-family:'${f.h}',serif">${esc(f.n)}</b><small style="font-family:'${f.b}',sans-serif">Agar sangre 20 mL</small></button>`).join('')}</div>
  <h3 style="margin:20px 0 8px">Apariencia</h3><div class="seg">${[['auto','Automática'],['claro','Clara'],['oscuro','Oscura']].map(([v,l])=>`<button data-act="modo" data-v="${v}" class="${(p.modo||'auto')===v?'on':''}">${l}</button>`).join('')}</div></section>`}
 function voiceSearch(key,btn){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('La búsqueda por voz no está disponible en este navegador','bad');return}
  const[g,k]=key.split('.');const rec=new SR();rec.lang='es-CL';rec.interimResults=false;rec.maxAlternatives=1;btn.classList.add('rec');
@@ -183,9 +194,9 @@ function schedule(){const a=document.activeElement;if(a&&$('#main').contains(a)&
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pending){const a=document.activeElement;if(!(a&&$('#main').contains(a)&&a.matches('input,select,textarea'))){pending=false;render()}}},150));
 function render(){pending=false;document.body.classList.toggle('nolog',Store.mode==='login');if(Store.mode==='login'){$('#main').innerHTML=loginHTML();return}$('#side').innerHTML=navHTML(false);$('#bnav').innerHTML=navHTML(true);
  const v=VIEWS[cur]||VIEWS.inicio;$('#main').innerHTML=v();after()}
-function route(){const h=(location.hash||'').slice(1);cur=VIEWS[h]?h:'inicio';render();window.scrollTo(0,0)}
+function route(){const h=(location.hash||'').slice(1);cur=VIEWS[h]?h:'inicio';render();window.scrollTo(0,0);const m=$('#main');m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter')}
 window.addEventListener('hashchange',route);
-function after(){if(chartRO){chartRO.disconnect();chartRO=null}const box=$('#chart');if(box){chartRO=new ResizeObserver(drawChart);chartRO.observe(box)}}
+function after(){const on=document.querySelector('.chips .on');if(on){const c=on.parentElement;c.style.scrollBehavior='auto';c.scrollLeft=on.offsetLeft-(c.clientWidth-on.offsetWidth)/2;c.style.scrollBehavior=''}if(chartRO){chartRO.disconnect();chartRO=null}const box=$('#chart');if(box){chartRO=new ResizeObserver(drawChart);chartRO.observe(box)}}
 const opt=(v,l,sel)=>`<option value="${esc(v)}"${String(v)===String(sel)?' selected':''}>${esc(l)}</option>`;
 const fld=(lab,html,cls='')=>`<label class="f ${cls}">${lab}${html}</label>`;
 const inp=(f,val,attrs='')=>`<input data-f="${f}" value="${esc(val)}" ${attrs}>`;
@@ -220,7 +231,7 @@ stock(){
  const lotes=S.lotes.filter(l=>Number(l.restante)>0).sort((a,b)=>(a.vence||'').localeCompare(b.vence||''));
  return`<div class="vh"><div><h1>Stock de productos</h1><p>${nf(prods().reduce((s,p)=>s+stockDe(p.id),0))} unidades en ${S.productos.length} productos</p></div>
  <div class="row"><button class="btn ghost" data-act="speak-stock">${ic('spk')} Escuchar stock</button><button class="btn" data-act="prod-new">${ic('plus')} Producto</button></div></div>
- <div class="row" style="margin-bottom:16px">${sbox('stock.q',f.q,'Buscar producto o código')}<div class="seg">${[['','Todos'],...CATS.map(c=>[c,c])].map(([v,l])=>`<button data-act="scat" data-v="${esc(v)}" class="${f.cat===v?'on':''}">${esc(l)}</button>`).join('')}</div></div>
+ <div class="row" style="margin-bottom:16px">${sbox('stock.q',f.q,'Buscar producto o código')}<div class="chips">${[['','Todos'],...CATS.map(c=>[c,c])].map(([v,l])=>`<button data-act="scat" data-v="${esc(v)}" class="${f.cat===v?'on':''}">${esc(l)}</button>`).join('')}</div></div>
  ${list.length?`<div class="pgrid">${list.map(pcard).join('')}</div>`:`<div class="card empty"><h2>${S.productos.length?'Sin resultados':'Aún no tienes productos'}</h2><p>${S.productos.length?'Prueba con otra búsqueda o categoría.':'Carga el catálogo base o crea tu primer producto.'}</p>${S.productos.length?'':'<button class="btn" data-act="seed">Cargar catálogo base</button>'}</div>`}
  <section class="card" style="margin-top:18px"><div class="card-h"><h2>Lotes activos</h2><span class="muted small">ordenados por vencimiento</span></div>
  ${lotes.length?`<table class="stack"><thead><tr><th>Lote</th><th>Producto</th><th>Elaborado</th><th>Vence</th><th class="n">Inicial</th><th class="n">Disponible</th><th></th></tr></thead><tbody>${lotes.map(l=>{const p=P(l.productoId),d=daysTo(l.vence);return`<tr><td><b>${esc(l.codigo)}</b></td><td>${esc(p?p.nombre:'—')}</td><td>${fdate(l.fecha)}</td><td>${fdate(l.vence)} ${d<0?'<span class="chip bad">Vencido</span>':d<=7?`<span class="chip warn">${d} d</span>`:''}</td><td class="n">${nf(l.cantidad)}</td><td class="n"><b>${nf(l.restante)}</b></td><td><button class="btn sm danger" data-act="merma" data-id="${esc(l.id)}">Descartar</button></td></tr>`}).join('')}</tbody></table>`:'<p class="muted">No hay lotes con unidades disponibles.</p>'}</section>`},
@@ -580,6 +591,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'mclose':closeModal();break;
  case 'vsearch':voiceSearch(b.dataset.key,b);break;
  case 'scat':F.stock.cat=b.dataset.v;render();break;
+ case 'fuente':Store.cfg('perfil',{...S.perfil,fuente:b.dataset.id});render();break;
  case 'theme':Store.cfg('perfil',{...S.perfil,tema:id});render();break;
  case 'modo':Store.cfg('perfil',{...S.perfil,modo:b.dataset.v==='auto'?'':b.dataset.v});render();break;
  case 'file-dl':fileDl();break;
