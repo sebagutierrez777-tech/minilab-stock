@@ -93,7 +93,7 @@ textarea{min-height:80px;resize:vertical}
 .kpi.hero{background:var(--teal);color:#fff;border-color:var(--teal)}.kpi.hero span,.kpi.hero small{color:#d8f3f1}
 .kpi.al{background:var(--warnbg)}
 .up{color:var(--ok)}.down{color:var(--bad)}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;padding:3px}
+.seg{max-width:100%;flex-wrap:wrap;display:inline-flex;border:1px solid var(--line);border-radius:12px;padding:3px}
 .seg button{border:0;background:transparent;color:var(--mute);font:600 14px Inter;padding:7px 12px;border-radius:9px;cursor:pointer;min-height:36px}
 .seg button.on{background:var(--teal);color:#fff}
 .fig{position:relative;min-height:260px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
@@ -158,6 +158,8 @@ tr.anul td{opacity:.5;text-decoration:line-through}
 .empty{text-align:center;padding:36px 16px}.empty p{color:var(--mute);max-width:460px;margin:8px auto 18px}
 .login{max-width:420px;margin:6vh auto;text-align:center}.login form{display:grid;gap:12px;text-align:left;margin-top:18px}.login img{width:84px;height:84px;border-radius:20px;object-fit:contain;background:#fff;box-shadow:var(--sh);margin-bottom:14px}
 body.nolog .bnav,body.nolog .side,body.nolog #micb{display:none}body.nolog .shell{grid-template-columns:minmax(0,1fr)}
+.sbox{display:flex;gap:8px;flex:1 1 240px;max-width:380px}.icb.rec{background:var(--rose);color:#fff;border-color:var(--rose)}
+.swatches{display:flex;gap:10px;flex-wrap:wrap}.swb{display:flex;flex-direction:column;align-items:center;gap:6px;width:92px;padding:8px 4px;border-radius:14px;border:2px solid transparent;background:transparent;color:var(--ink);cursor:pointer;font:inherit}.swb.on{border-color:var(--teal);background:var(--soft)}.sw{width:48px;height:48px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 4px rgba(255,255,255,.35),0 2px 8px rgba(0,0,0,.18)}.swb small{font-size:12px;line-height:1.2;text-align:center}
 .paper{background:#fff;color:#17282a;border-radius:8px;box-shadow:0 8px 30px rgba(0,0,0,.12);padding:0 0 18px;overflow:hidden}
 .paper .ph{background:#0e7c86;color:#fff;display:flex;gap:14px;align-items:center;padding:16px 20px}
 .paper .ph img{width:54px;height:54px;background:#fff;border-radius:10px;padding:3px;object-fit:contain}
@@ -187,7 +189,7 @@ body.nolog .bnav,body.nolog .side,body.nolog #micb{display:none}body.nolog .shel
 <section class="sheet" id="vsheet" hidden aria-label="Asistente de voz">
  <div class="card-h"><h2>Asistente de voz</h2><button class="icb" data-act="vclose" aria-label="Cerrar">×</button></div>
  <div class="row" style="margin-bottom:10px"><button class="btn rose" id="vmic" data-act="vmic"></button><div class="wave" id="vwave" hidden><i></i><i></i><i></i><i></i></div><span class="small muted" id="vhint"></span></div>
- <textarea id="vtext" class="vbox" placeholder="Di o escribe: «Vendí 10 placas de agar sangre a Clínica Alemana»"></textarea>
+ <textarea id="vtext" class="vbox" placeholder="Di o escribe: «Elaboré 40 placas de agar sangre»"></textarea>
  <div class="row" style="margin-top:10px"><button class="btn" data-act="vrun">Ejecutar</button><button class="btn ghost" data-act="vclear">Borrar</button></div>
  <div id="vres"></div>
  <div class="ex" id="vex"></div>

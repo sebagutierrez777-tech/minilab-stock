@@ -1,5 +1,5 @@
 // Minilab Stock: funciona sin internet y se actualiza sola cuando hay conexión.
-const V = 'minilab-v2';
+const V = 'minilab-v3';
 const SHELL = ['./', './index.html', './app.js', './firebase-config.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {

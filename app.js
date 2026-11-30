@@ -80,7 +80,30 @@ const Store={mode:'cargando',db:null,chains:{},
   if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}this.fs.setDoc(this.fs.doc(this.fsdb,'u',this.user.uid,'cfg',id),body).catch(e=>toast('No se pudo guardar en la nube ('+(e&&e.code||'error')+')','bad'));return Promise.resolve()}
 };
 function setSync(m){const el=$('#sync');el.className='sync'+(m==='ok'?' ok':m==='err'?' err':'');el.querySelector('span').textContent={ok:'Guardado en la nube',local:'Guardado en el teléfono',lento:'Sin señal: sincroniza después',err:'Sin conexión con la nube'}[m]||'Conectando…'}
-function applyLogo(){$('#hlogo').src=S.logo||DEFLOGO;$('#hsub').textContent=(S.perfil.empresa||'Minilab TNT Osorno')+' · '+(S.perfil.nombre||'')}
+const THEMES=[
+ {id:'lab',n:'Laboratorio',c:'#0e7c86',l:'#0a5f67',d:'#5cc4cc',s:'#eef7f6',sd:'#16292b'},
+ {id:'azul',n:'Azul clínico',c:'#1f6fb5',l:'#164f85',d:'#7fb8ee',s:'#eef4fb',sd:'#15222f'},
+ {id:'violeta',n:'Violeta',c:'#6b4fbb',l:'#4f3a96',d:'#b7a2f5',s:'#f3f0fb',sd:'#1e1a2e'},
+ {id:'rosa',n:'Rosa MacConkey',c:'#c93a73',l:'#9c2756',d:'#f08ab3',s:'#fbeff4',sd:'#2b1822'},
+ {id:'verde',n:'Verde agar',c:'#2e8b57',l:'#1f6a41',d:'#7fd6a1',s:'#edf7f1',sd:'#15271c'},
+ {id:'naranja',n:'Naranja',c:'#c9650f',l:'#9a4c08',d:'#f6b26b',s:'#fdf3e8',sd:'#2a2014'},
+ {id:'grafito',n:'Grafito',c:'#3b4a54',l:'#2b373f',d:'#a9bac4',s:'#f0f3f5',sd:'#1c2328'}];
+function hexRGB(h){const n=parseInt(h.slice(1),16);return[n>>16&255,n>>8&255,n&255]}
+const TC=()=>hexRGB((THEMES.find(x=>x.id===S.perfil.tema)||THEMES[0]).c);
+function applyTheme(){const t=THEMES.find(x=>x.id===S.perfil.tema)||THEMES[0],r=document.documentElement;
+ r.style.setProperty('--teal',t.c);r.style.setProperty('--teal2',`light-dark(${t.l},${t.d})`);r.style.setProperty('--soft',`light-dark(${t.s},${t.sd})`);
+ const m=S.perfil.modo;if(m==='claro')r.dataset.theme='light';else if(m==='oscuro')r.dataset.theme='dark';else r.removeAttribute('data-theme');
+ const mt=document.querySelector('meta[name=theme-color]');if(mt)mt.content=t.c;try{TBL.headStyles.fillColor=TC()}catch(e){}}
+function coloresHTML(){const p=S.perfil,tid=(THEMES.find(x=>x.id===p.tema)||THEMES[0]).id;
+ return`<section class="card" style="margin-top:16px"><h2>Colores</h2><p class="muted">Elige el diseño de la app. También cambia el color de los informes en PDF.</p>
+ <div class="swatches">${THEMES.map(t=>`<button class="swb${t.id===tid?' on':''}" data-act="theme" data-id="${t.id}" aria-label="${esc(t.n)}"><span class="sw" style="--c:${t.c}"></span><small>${esc(t.n)}</small></button>`).join('')}</div>
+ <h3 style="margin:20px 0 8px">Apariencia</h3><div class="seg">${[['auto','Automática'],['claro','Clara'],['oscuro','Oscura']].map(([v,l])=>`<button data-act="modo" data-v="${v}" class="${(p.modo||'auto')===v?'on':''}">${l}</button>`).join('')}</div></section>`}
+function voiceSearch(key,btn){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast('La búsqueda por voz no está disponible en este navegador','bad');return}
+ const[g,k]=key.split('.');const rec=new SR();rec.lang='es-CL';rec.interimResults=false;rec.maxAlternatives=1;btn.classList.add('rec');
+ rec.onresult=e=>{const t=e.results[0][0].transcript.replace(/[.,;!?]+$/,'').trim();F[g][k]=t;render()};
+ rec.onerror=e=>{btn.classList.remove('rec');if(e.error==='not-allowed'||e.error==='service-not-allowed')toast('Permite el micrófono en Chrome para buscar por voz','bad')};
+ rec.onend=()=>btn.classList.remove('rec');try{rec.start()}catch(x){btn.classList.remove('rec')}}
+function applyLogo(){applyTheme();$('#hlogo').src=S.logo||DEFLOGO;$('#hsub').textContent=(S.perfil.empresa||'Minilab TNT Osorno')+' · '+(S.perfil.nombre||'')}
 
 /* ========== datos derivados ========== */
 const P=id=>S.productos.find(p=>p.id===id);
@@ -105,7 +128,7 @@ const valorStock=()=>prods().reduce((s,p)=>s+stockDe(p.id)*Number(p.precio||0),0
 /* ========== cálculos de elaboración y venta ========== */
 function calcElab(f){
  const p=P(f.pid);if(!p)return null;
- const n=num(f.n),v=num(f.vol),m=num(f.merma)||0;
+ const n=num(f.n),v=num(f.vol),m=0;
  if(!(n>0)||!(v>0))return{p,err:'Ingresa la cantidad de unidades y el volumen por unidad.'};
  const Vml=R(n*v*(1+m/100),3),VL=Vml/1000;
  const items=(p.receta||[]).map(r=>{const ins=I(r.insumoId),c=num(r.cant);
@@ -150,11 +173,11 @@ async function anular(id){const m=S.movs.find(x=>x.id===id);if(!m||m.anulado)ret
  await Store.put('movs',{...m,anulado:true});toast('Movimiento anulado y stock restituido')}
 
 /* ========== router y render ========== */
-const NAV=[['inicio','Inicio','home'],['stock','Stock','dish'],['elaborar','Elaborar','flask'],['vender','Vender','cart'],['insumos','Insumos','box'],['historial','Historial','clock'],['calculadora','Calculadora','calc'],['exportar','Exportar','down'],['perfil','Perfil','user']];
+const NAV=[['inicio','Inicio','home'],['stock','Stock','dish'],['elaborar','Elaborar','flask'],['insumos','Insumos','box'],['historial','Historial','clock'],['calculadora','Calculadora','calc'],['exportar','Exportar','down'],['perfil','Perfil','user']];
 let cur='inicio';
 const F={elab:{pid:'',n:'',vol:'',merma:'',fecha:today(),lote:'',vence:'',nota:''},venta:{pid:'',q:'',precio:'',cliente:'',fecha:today(),nota:''},hist:{tipo:'',mes:'',q:''},stock:{q:'',cat:''},ins:{q:''},calc:{c_conc:'',c_vol:'',u_vol:'',u_vu:'20',u_m:'5',d_c1:'',d_v1:'',d_c2:'',d_v2:'',r_g:'500',r_conc:'',r_vu:'20'},exp:{mes:mesKey()}};
-let chartMode='v',pending=false,chartRO=null;
-function navHTML(mobile){const items=mobile?[...NAV.slice(0,4),['mas','Más','grid']]:NAV;const more=['insumos','historial','calculadora','exportar','perfil','mas'];
+let chartMode='p',pending=false,chartRO=null;
+function navHTML(mobile){const items=mobile?[...NAV.slice(0,4),['mas','Más','grid']]:NAV;const more=['historial','calculadora','exportar','perfil','mas'];
  return items.map(([k,l,i])=>`<a href="#${k}" class="${cur===k||(mobile&&k==='mas'&&more.includes(cur))?'on':''}">${ic(i)}<span>${l}</span></a>`).join('')}
 function schedule(){const a=document.activeElement;if(a&&$('#main').contains(a)&&a.matches('input,select,textarea')){pending=true;return}render()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pending){const a=document.activeElement;if(!(a&&$('#main').contains(a)&&a.matches('input,select,textarea'))){pending=false;render()}}},150));
@@ -169,44 +192,43 @@ const inp=(f,val,attrs='')=>`<input data-f="${f}" value="${esc(val)}" ${attrs}>`
 
 const VIEWS={
 inicio(){
- const al=alertas(),m6=months6(),mv=m6[5],mp=m6[4];const units=prods().reduce((s,p)=>s+stockDe(p.id),0);
- const ch=mp.ventas?Math.round((mv.ventas-mp.ventas)/mp.ventas*100):null;
- const top={};movsOk().filter(m=>m.tipo==='venta'&&(m.fecha||'').startsWith(mesKey())).forEach(m=>{top[m.productoId]=(top[m.productoId]||0)+Number(m.cantidad)});
+ const al=alertas(),m6=months6(),mv=m6[5],mp=m6[4];const units=prods().reduce((s,p)=>s+stockDe(p.id),0);const nl=S.lotes.filter(l=>Number(l.restante)>0).length;
+ const ch=mp.prod?Math.round((mv.prod-mp.prod)/mp.prod*100):null;
+ const top={};movsOk().filter(m=>m.tipo==='elaboracion'&&(m.fecha||'').startsWith(mesKey())).forEach(m=>{top[m.productoId]=(top[m.productoId]||0)+Number(m.cantidad)});
  const topA=Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,5);const tmax=topA.length?topA[0][1]:1;
  const last=S.movs.slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).slice(0,6);
  const hoy=new Date().toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'});
  if(!S.productos.length)return`<div class="hello"><div><p class="muted">${esc(hoy)}</p><h1>Hola, ${esc(S.perfil.nombre)}</h1></div></div>
- <div class="card empty"><div class="dish" style="--c:#e0457b;margin:0 auto 14px;width:72px;height:72px"></div><h2>Tu laboratorio está listo para empezar</h2><p>Carga el catálogo base con los medios más usados (Agar Sangre, MacConkey, Mueller Hinton, caldos y más) y ajusta las cantidades según la etiqueta de tus marcas, o crea tus productos desde cero.</p>
+ <div class="card empty"><div class="dish" style="--c:#e0457b;margin:0 auto 14px;width:72px;height:72px"></div><h2>Tu laboratorio está listo para empezar</h2><p>Carga el catálogo base con los agares, caldos y aguas peptonadas más usados y ajusta las cantidades según la etiqueta de tus marcas, o crea tus productos desde cero.</p>
  <div class="row" style="justify-content:center"><button class="btn" data-act="seed">Cargar catálogo base</button><button class="btn ghost" data-act="prod-new">Crear producto</button></div></div>`;
- return`<section class="hello"><div><p class="muted">${esc(hoy)}</p><h1>Hola, ${esc(S.perfil.nombre)}</h1><p>${al.length?`<b>${al.length} ${al.length===1?'aviso necesita':'avisos necesitan'} tu atención.</b>`:'Todo el stock está sobre el mínimo.'} Tienes ${nf(units)} unidades listas para despacho.</p></div>
- <div class="row"><button class="btn ghost" data-act="speak-resumen">${ic('spk')} Escuchar resumen</button><a class="btn" href="#elaborar">${ic('flask')} Elaborar</a><a class="btn amber" href="#vender">${ic('cart')} Vender</a></div></section>
+ return`<section class="hello"><div><p class="muted">${esc(hoy)}</p><h1>Hola, ${esc(S.perfil.nombre)}</h1><p>${al.length?`<b>${al.length} ${al.length===1?'aviso necesita':'avisos necesitan'} tu atención.</b>`:'Todo el stock está sobre el mínimo.'} Tienes ${nf(units)} unidades en stock.</p></div>
+ <div class="row"><button class="btn ghost" data-act="speak-resumen">${ic('spk')} Escuchar resumen</button><a class="btn" href="#elaborar">${ic('flask')} Elaborar</a></div></section>
  <div class="kpis">
-  <div class="kpi hero"><span>Ventas de ${esc(mv.lab)}</span><b>${clp(mv.ventas)}</b><small>${ch===null?'Primer mes con ventas':(ch>=0?'▲ ':'▼ ')+Math.abs(ch)+'% vs. '+esc(mp.lab)}</small></div>
-  <div class="kpi"><span>Valor del stock</span><b>${clp(valorStock())}</b><small>a precio de venta</small></div>
+  <div class="kpi hero"><span>Elaborado en ${esc(mv.lab)}</span><b>${nf(mv.prod)}</b><small>${ch===null?'unidades · primer mes con producción':'unidades · '+(ch>=0?'▲ ':'▼ ')+Math.abs(ch)+'% vs. '+esc(mp.lab)}</small></div>
   <div class="kpi"><span>Unidades en stock</span><b>${nf(units)}</b><small>${S.productos.length} productos</small></div>
-  <div class="kpi"><span>Elaborado en ${esc(mv.lab)}</span><b>${nf(mv.prod)}</b><small>unidades</small></div>
+  <div class="kpi"><span>Lotes activos</span><b>${nf(nl)}</b><small>con unidades disponibles</small></div>
   <div class="kpi ${al.length?'al':''}"><span>Avisos</span><b>${al.length}</b><small>stock bajo y vencimientos</small></div>
  </div>
- <div class="grid2"><section class="card"><div class="card-h"><h2>Últimos 6 meses</h2><div class="seg"><button data-act="cm" data-v="v" class="${chartMode==='v'?'on':''}">Ventas $</button><button data-act="cm" data-v="p" class="${chartMode==='p'?'on':''}">Producción</button></div></div><div class="fig" id="chart"><svg role="img" aria-label="Gráfico mensual"></svg></div></section>
+ <div class="grid2"><section class="card"><div class="card-h"><h2>Elaboración de los últimos 6 meses</h2></div><div class="fig" id="chart"><svg role="img" aria-label="Unidades elaboradas por mes"></svg></div></section>
  <section class="card"><div class="card-h"><h2>Avisos</h2>${al.length?`<button class="btn sm ghost" data-act="speak-alertas">${ic('spk')} Escuchar</button>`:''}</div>
  ${al.length?`<ul class="list">${al.slice(0,8).map(a=>`<li><span class="chip ${a.t}">${a.t==='bad'?'Urgente':'Revisar'}</span><span class="grow">${esc(a.txt)}</span></li>`).join('')}</ul>${al.length>8?`<p class="small muted">y ${al.length-8} más</p>`:''}`:'<p class="alert ok">Sin avisos. Buen trabajo.</p>'}</section></div>
- <div class="grid2 eq"><section class="card"><h2 style="margin-bottom:6px">Más vendidos este mes</h2>${topA.length?topA.map(([id,q])=>{const p=P(id);return`<div class="hbar" style="--c:${color(p&&p.color)}"><span>${esc(p?p.nombre:'Producto eliminado')}</span><b>${nf(q)}</b><div class="tr"><i style="width:${Math.max(4,q/tmax*100)}%"></i></div></div>`}).join(''):'<p class="muted">Aún no hay ventas este mes.</p>'}</section>
+ <div class="grid2 eq"><section class="card"><h2 style="margin-bottom:6px">Más elaborados este mes</h2>${topA.length?topA.map(([id,q])=>{const p=P(id);return`<div class="hbar" style="--c:${color(p&&p.color)}"><span>${esc(p?p.nombre:'Producto eliminado')}</span><b>${nf(q)}</b><div class="tr"><i style="width:${Math.max(4,q/tmax*100)}%"></i></div></div>`}).join(''):'<p class="muted">Aún no hay elaboraciones este mes.</p>'}</section>
  <section class="card"><div class="card-h"><h2>Últimos movimientos</h2><a href="#historial" class="small">Ver todo</a></div>${last.length?`<ul class="list">${last.map(movLi).join('')}</ul>`:'<p class="muted">Sin movimientos todavía.</p>'}</section></div>`},
 stock(){
- const f=F.stock,cats=[...new Set(S.productos.map(p=>p.categoria).filter(Boolean))];
- const list=prods().filter(p=>(!f.cat||p.categoria===f.cat)&&(!f.q||norm(p.nombre+' '+p.codigo).includes(norm(f.q))));
+ const f=F.stock;
+ const list=prods().filter(p=>(!f.cat||catOf(p)===f.cat)&&(!f.q||norm(p.nombre+' '+p.codigo).includes(norm(f.q))));
  const lotes=S.lotes.filter(l=>Number(l.restante)>0).sort((a,b)=>(a.vence||'').localeCompare(b.vence||''));
- return`<div class="vh"><div><h1>Stock de productos</h1><p>${nf(prods().reduce((s,p)=>s+stockDe(p.id),0))} unidades en ${S.productos.length} productos · valor ${clp(valorStock())}</p></div>
+ return`<div class="vh"><div><h1>Stock de productos</h1><p>${nf(prods().reduce((s,p)=>s+stockDe(p.id),0))} unidades en ${S.productos.length} productos</p></div>
  <div class="row"><button class="btn ghost" data-act="speak-stock">${ic('spk')} Escuchar stock</button><button class="btn" data-act="prod-new">${ic('plus')} Producto</button></div></div>
- <div class="row" style="margin-bottom:16px"><input data-f="stock.q" value="${esc(f.q)}" placeholder="Buscar producto o código" style="max-width:320px" aria-label="Buscar"><select data-f="stock.cat" style="max-width:220px" aria-label="Categoría">${opt('','Todas las categorías',f.cat)}${cats.map(c=>opt(c,c,f.cat)).join('')}</select></div>
- ${list.length?`<div class="pgrid">${list.map(pcard).join('')}</div>`:`<div class="card empty"><h2>${S.productos.length?'Sin resultados':'Aún no tienes productos'}</h2><p>${S.productos.length?'Prueba con otra búsqueda.':'Carga el catálogo base o crea tu primer medio de cultivo.'}</p>${S.productos.length?'':'<button class="btn" data-act="seed">Cargar catálogo base</button>'}</div>`}
- <section class="card" style="margin-top:18px"><div class="card-h"><h2>Lotes activos</h2><span class="muted small">ordenados por vencimiento (se venden primero los que vencen antes)</span></div>
+ <div class="row" style="margin-bottom:16px">${sbox('stock.q',f.q,'Buscar producto o código')}<div class="seg">${[['','Todos'],...CATS.map(c=>[c,c])].map(([v,l])=>`<button data-act="scat" data-v="${esc(v)}" class="${f.cat===v?'on':''}">${esc(l)}</button>`).join('')}</div></div>
+ ${list.length?`<div class="pgrid">${list.map(pcard).join('')}</div>`:`<div class="card empty"><h2>${S.productos.length?'Sin resultados':'Aún no tienes productos'}</h2><p>${S.productos.length?'Prueba con otra búsqueda o categoría.':'Carga el catálogo base o crea tu primer producto.'}</p>${S.productos.length?'':'<button class="btn" data-act="seed">Cargar catálogo base</button>'}</div>`}
+ <section class="card" style="margin-top:18px"><div class="card-h"><h2>Lotes activos</h2><span class="muted small">ordenados por vencimiento</span></div>
  ${lotes.length?`<table class="stack"><thead><tr><th>Lote</th><th>Producto</th><th>Elaborado</th><th>Vence</th><th class="n">Inicial</th><th class="n">Disponible</th><th></th></tr></thead><tbody>${lotes.map(l=>{const p=P(l.productoId),d=daysTo(l.vence);return`<tr><td><b>${esc(l.codigo)}</b></td><td>${esc(p?p.nombre:'—')}</td><td>${fdate(l.fecha)}</td><td>${fdate(l.vence)} ${d<0?'<span class="chip bad">Vencido</span>':d<=7?`<span class="chip warn">${d} d</span>`:''}</td><td class="n">${nf(l.cantidad)}</td><td class="n"><b>${nf(l.restante)}</b></td><td><button class="btn sm danger" data-act="merma" data-id="${esc(l.id)}">Descartar</button></td></tr>`}).join('')}</tbody></table>`:'<p class="muted">No hay lotes con unidades disponibles.</p>'}</section>`},
 insumos(){
  const f=F.ins;const list=insums().filter(x=>!f.q||norm(x.nombre+' '+x.tipo+' '+x.proveedor).includes(norm(f.q)));
  const val=S.insumos.reduce((s,x)=>s+Math.max(0,Number(x.cantidad||0))*Number(x.costo||0),0);
  return`<div class="vh"><div><h1>Insumos y materias primas</h1><p>Polvos deshidratados, suplementos y material. Valor a costo: ${clp(val)}</p></div><div class="row"><button class="btn" data-act="ins-new">${ic('plus')} Insumo</button></div></div>
- <input data-f="ins.q" value="${esc(f.q)}" placeholder="Buscar insumo" style="max-width:320px;margin-bottom:16px" aria-label="Buscar insumo">
+ <div style="margin-bottom:16px">${sbox('ins.q',f.q,'Buscar insumo')}</div>
  <section class="card">${list.length?`<table class="stack"><thead><tr><th>Insumo</th><th>Tipo</th><th class="n">Stock</th><th class="n">Mínimo</th><th>Estado</th><th class="n">Costo unit.</th><th>Vence</th><th>Acciones</th></tr></thead><tbody>${list.map(x=>{const q=Number(x.cantidad||0),[c,t]=estado(q,x.minimo),d=daysTo(x.vence);return`<tr><td><b>${esc(x.nombre)}</b>${x.proveedor?`<div class="small muted">${esc(x.proveedor)}</div>`:''}</td><td>${esc(x.tipo)}</td><td class="n"><b>${nfx(q,2)}</b> ${esc(x.unidad)}</td><td class="n">${nfx(Number(x.minimo||0),2)} ${esc(x.unidad)}</td><td><span class="chip ${c}">${t==='Disponible'?'OK':t}</span></td><td class="n">${clp(Number(x.costo||0))}/${esc(x.unidad)}</td><td>${fdate(x.vence)}${d<0?' <span class="chip bad">Vencido</span>':d<=30?' <span class="chip warn">Pronto</span>':''}</td><td><div class="row"><button class="btn sm" data-act="ins-in" data-id="${esc(x.id)}">${ic('plus')} Ingreso</button><button class="icb" data-act="ins-adj" data-id="${esc(x.id)}" title="Ajustar" aria-label="Ajustar">${ic('adj')}</button><button class="icb" data-act="ins-edit" data-id="${esc(x.id)}" title="Editar" aria-label="Editar">${ic('edit')}</button></div></td></tr>`}).join('')}</tbody></table>`:`<div class="empty"><h2>Sin insumos</h2><p>Registra tus medios deshidratados (en gramos), suplementos (en mL) y material como placas o tubos (en unidades).</p><button class="btn" data-act="ins-new">Agregar insumo</button></div>`}</section>`},
 elaborar(){
  const f=F.elab;const p=P(f.pid);
@@ -215,36 +237,23 @@ elaborar(){
  ${fld('Producto',`<select data-f="elab.pid">${opt('','Elige un medio o caldo',f.pid)}${prods().map(p=>opt(p.id,p.nombre,f.pid)).join('')}</select>`,'')}
  ${fld('Unidades a preparar',inp('elab.n',f.n,'inputmode="decimal" placeholder="Ej: 40"'))}
  ${fld('mL por unidad',inp('elab.vol',f.vol,'inputmode="decimal"'))}
- ${fld('Merma %',inp('elab.merma',f.merma,'inputmode="decimal"'))}
  ${fld('Fecha',inp('elab.fecha',f.fecha,'type="date"'))}
  ${fld('Lote',inp('elab.lote',f.lote||(p?codLote(p,f.fecha):''),''))}
  ${fld('Vence',inp('elab.vence',f.vence||(p?addDays(f.fecha||today(),p.vidaUtil||30):''),'type="date"'))}
  </div>${fld('Nota (opcional)',`<textarea data-f="elab.nota" placeholder="pH, observaciones del autoclave, etc.">${esc(f.nota)}</textarea>`,'')}
  <div class="row" style="margin-top:14px"><button class="btn" data-act="elab-go">${ic('flask')} Registrar elaboración</button><button class="btn ghost" data-act="speak-elab">${ic('spk')} Escuchar receta</button>${p?`<button class="btn ghost" data-act="prod-edit" data-id="${esc(p.id)}">Editar receta</button>`:''}</div></section>
  <section class="res" id="elabRes">${elabRes()}</section></div>`},
-vender(){
- const f=F.venta;const clientes=[...new Set(S.movs.filter(m=>m.cliente).map(m=>m.cliente))].sort();
- return`<div class="vh"><div><h1>Vender o despachar</h1><p>Descuenta del stock usando primero los lotes que vencen antes.</p></div></div>
- <div class="work"><section class="card"><div class="fgrid">
- ${fld('Producto',`<select data-f="venta.pid">${opt('','Elige un producto',f.pid)}${prods().map(p=>opt(p.id,`${p.nombre} (${nf(stockDe(p.id))})`,f.pid)).join('')}</select>`)}
- ${fld('Cantidad',inp('venta.q',f.q,'inputmode="decimal" placeholder="Ej: 10"'))}
- ${fld('Precio unitario $',inp('venta.precio',f.precio,'inputmode="decimal"'))}
- ${fld('Cliente',inp('venta.cliente',f.cliente,'list="clis" placeholder="Laboratorio o clínica"')+`<datalist id="clis">${clientes.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`)}
- ${fld('Fecha',inp('venta.fecha',f.fecha,'type="date"'))}
- </div>${fld('Nota (opcional)',`<textarea data-f="venta.nota" placeholder="N° de guía, orden de compra…">${esc(f.nota)}</textarea>`)}
- <div class="row" style="margin-top:14px"><button class="btn amber" data-act="venta-go">${ic('cart')} Registrar venta</button></div></section>
- <section class="res" id="ventaRes">${ventaRes()}</section></div>`},
 historial(){
  const f=F.hist;const T={elaboracion:'Elaboración',venta:'Venta',compra:'Ingreso insumo',ajuste:'Ajuste',merma:'Descarte'};
  const list=S.movs.filter(m=>(!f.tipo||m.tipo===f.tipo)&&(!f.mes||(m.fecha||'').startsWith(f.mes))&&(!f.q||norm([m.producto,m.insumo,m.cliente,m.loteCod,m.detalle].join(' ')).includes(norm(f.q)))).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
  const tot=list.filter(m=>!m.anulado&&m.tipo==='venta').reduce((s,m)=>s+Number(m.monto||0),0);
  return`<div class="vh"><div><h1>Historial</h1><p>${list.length} movimientos${tot?` · ventas ${clp(tot)}`:''}</p></div></div>
- <div class="row" style="margin-bottom:16px"><select data-f="hist.tipo" style="max-width:200px" aria-label="Tipo">${opt('','Todos los tipos',f.tipo)}${Object.entries(T).map(([k,v])=>opt(k,v,f.tipo)).join('')}</select><input type="month" data-f="hist.mes" value="${esc(f.mes)}" style="max-width:190px" aria-label="Mes"><input data-f="hist.q" value="${esc(f.q)}" placeholder="Buscar cliente, lote, producto" style="max-width:300px" aria-label="Buscar"></div>
+ <div class="row" style="margin-bottom:16px"><select data-f="hist.tipo" style="max-width:200px" aria-label="Tipo">${opt('','Todos los tipos',f.tipo)}${Object.entries(T).map(([k,v])=>opt(k,v,f.tipo)).join('')}</select><input type="month" data-f="hist.mes" value="${esc(f.mes)}" style="max-width:190px" aria-label="Mes">${sbox('hist.q',f.q,'Buscar lote, producto o insumo')}</div>
  <section class="card">${list.length?`<table class="stack"><thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th class="n">Cantidad</th><th class="n">Monto</th><th></th></tr></thead><tbody>${list.slice(0,300).map(m=>`<tr class="${m.anulado?'anul':''}"><td>${fdate((m.fecha||'').slice(0,10))} <span class="small muted">${esc((m.fecha||'').slice(11,16))}</span></td><td><span class="chip ${m.tipo==='venta'?'warn':m.tipo==='elaboracion'?'ok':m.tipo==='merma'?'bad':'n'}">${T[m.tipo]||esc(m.tipo)}</span></td><td>${movTxt(m)}</td><td class="n">${movQty(m)}</td><td class="n">${m.monto?clp(Number(m.monto)):m.costo?`<span class="muted">${clp(Number(m.costo))}</span>`:''}</td><td>${m.anulado?'<span class="small muted">Anulado</span>':`<button class="btn sm ghost" data-act="anular" data-id="${esc(m.id)}">Anular</button>`}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">No hay movimientos con esos filtros.</p>'}</section>`},
 calculadora(){const c=F.calc;
  return`<div class="vh"><div><h1>Calculadora de laboratorio</h1><p>Fórmulas exactas, con el detalle de cada cálculo.</p></div></div><div class="cgrid">
  <section class="card"><h2>Masa a pesar</h2><p class="small muted">g = concentración (g/L) × volumen (L)</p><div class="fgrid">${fld('Concentración g/L',inp('calc.c_conc',c.c_conc,'inputmode="decimal" placeholder="Ej: 38"'))}${fld('Volumen mL',inp('calc.c_vol',c.c_vol,'inputmode="decimal" placeholder="Ej: 500"'))}</div><div class="cres" id="cr1"></div></section>
- <section class="card"><h2>Unidades que salen</h2><p class="small muted">u = volumen ÷ (mL por unidad × (1 + merma))</p><div class="fgrid">${fld('Volumen total mL',inp('calc.u_vol',c.u_vol,'inputmode="decimal"'))}${fld('mL por unidad',inp('calc.u_vu',c.u_vu,'inputmode="decimal"'))}${fld('Merma %',inp('calc.u_m',c.u_m,'inputmode="decimal"'))}</div><div class="cres" id="cr2"></div></section>
+ <section class="card"><h2>Unidades que salen</h2><p class="small muted">u = volumen ÷ mL por unidad</p><div class="fgrid">${fld('Volumen total mL',inp('calc.u_vol',c.u_vol,'inputmode="decimal"'))}${fld('mL por unidad',inp('calc.u_vu',c.u_vu,'inputmode="decimal"'))}</div><div class="cres" id="cr2"></div></section>
  <section class="card"><h2>Dilución C₁·V₁ = C₂·V₂</h2><p class="small muted">Deja vacío el valor que quieres calcular (mismas unidades en C y en V).</p><div class="fgrid">${fld('C₁ inicial',inp('calc.d_c1',c.d_c1,'inputmode="decimal"'))}${fld('V₁ a tomar',inp('calc.d_v1',c.d_v1,'inputmode="decimal"'))}${fld('C₂ final',inp('calc.d_c2',c.d_c2,'inputmode="decimal"'))}${fld('V₂ final',inp('calc.d_v2',c.d_v2,'inputmode="decimal"'))}</div><div class="cres" id="cr3"></div></section>
  <section class="card"><h2>Rendimiento de un envase</h2><p class="small muted">L = gramos del envase ÷ g/L</p><div class="fgrid">${fld('Gramos del envase',inp('calc.r_g',c.r_g,'inputmode="decimal"'))}${fld('Concentración g/L',inp('calc.r_conc',c.r_conc,'inputmode="decimal"'))}${fld('mL por unidad',inp('calc.r_vu',c.r_vu,'inputmode="decimal"'))}</div><div class="cres" id="cr4"></div></section>
  </div>`},
@@ -252,8 +261,8 @@ exportar(){const mes=F.exp.mes;
  return`<div class="vh"><div><h1>Exportar</h1><p>Informes con el logo de ${esc(S.perfil.empresa)}, listos para enviar o imprimir.</p></div></div>
  
  <div class="cgrid">
- <section class="card"><h2>Informe de stock</h2><p class="muted">PDF con productos, lotes activos, insumos, estado y valorización. Incluye firma de responsable.</p><button class="btn" data-act="pdf-stock">${ic('down')} Descargar PDF</button></section>
- <section class="card"><h2>Informe mensual</h2><p class="muted">PDF de elaboraciones y ventas del mes, con totales por cliente.</p><div class="row"><input type="month" data-f="exp.mes" value="${esc(mes)}" style="max-width:190px" aria-label="Mes"><button class="btn" data-act="pdf-mes">${ic('down')} PDF</button></div></section>
+ <section class="card"><h2>Informe de stock</h2><p class="muted">PDF con productos, lotes activos, insumos, estado y vencimientos. Incluye firma de responsable.</p><button class="btn" data-act="pdf-stock">${ic('down')} Descargar PDF</button></section>
+ <section class="card"><h2>Informe mensual</h2><p class="muted">PDF con las elaboraciones del mes: lotes, volúmenes y costo de insumos.</p><div class="row"><input type="month" data-f="exp.mes" value="${esc(mes)}" style="max-width:190px" aria-label="Mes"><button class="btn" data-act="pdf-mes">${ic('down')} PDF</button></div></section>
  <section class="card"><h2>Libro Excel</h2><p class="muted">Un .xlsx con hojas de Productos, Lotes, Insumos y Movimientos.</p><button class="btn ghost" data-act="xlsx">${ic('down')} Descargar Excel</button></section>
  <section class="card"><h2>Respaldo</h2><p class="muted">Copia completa de los datos (JSON) para guardar o restaurar.</p><div class="row"><button class="btn ghost" data-act="backup">${ic('down')} Respaldo</button><label class="btn ghost">Restaurar<input type="file" accept=".json,application/json" id="restore" hidden></label></div></section>
  </div>
@@ -263,7 +272,7 @@ perfil(){const p=S.perfil;
  <div class="grid2"><section class="card"><div class="row" style="margin-bottom:16px"><div class="avatar">${esc((p.nombre||'V').charAt(0).toUpperCase())}</div><div><h2>${esc(p.nombre)}</h2><p class="muted" style="margin:4px 0 0">${esc(p.cargo)} · ${esc(p.empresa)}</p></div></div>
  <form id="pform"><div class="fgrid">
  ${['nombre:Nombre','cargo:Cargo','empresa:Laboratorio','rut:RUT','direccion:Dirección','ciudad:Ciudad','telefono:Teléfono','email:Correo'].map(s=>{const[k,l]=s.split(':');return fld(l,`<input name="${k}" value="${esc(p[k])}">`)}).join('')}
- ${fld('Merma por defecto %',`<input name="merma" inputmode="decimal" value="${esc(p.merma)}">`)}
+ 
  ${fld('Voz',`<select name="voz">${[['airy','Suave'],['buttery','Cálida'],['glassy','Clara'],['rounded','Redonda']].map(([v,l])=>opt(v,l,p.voz)).join('')}</select>`)}
  ${fld('Velocidad de voz',`<select name="vel">${[['0.85','Pausada'],['1','Normal'],['1.15','Rápida']].map(([v,l])=>opt(v,l,String(p.vel))).join('')}</select>`)}
  </div><div class="row" style="margin-top:14px"><button class="btn" type="submit">Guardar perfil</button><button class="btn ghost" type="button" data-act="test-voice">${ic('spk')} Probar voz</button></div></form></section>
@@ -272,14 +281,15 @@ perfil(){const p=S.perfil;
  <div class="row"><label class="btn">Subir logo<input type="file" accept="image/*" id="logoin" hidden></label>${S.logo?'<button class="btn ghost" data-act="logo-reset">Usar logo genérico</button>':''}</div>
  <h2 style="margin-top:24px">Datos</h2><p class="muted small">${Store.mode==='nube'?'Sesión: <b>'+esc(Store.user&&Store.user.email)+'</b>. Los datos se guardan en la nube, funcionan sin señal y se sincronizan solos.':'Los datos se guardan solo en este teléfono. Exporta un respaldo de vez en cuando desde Exportar.'}</p>
  <div class="row"><button class="btn ghost" data-act="seed">Cargar catálogo base</button>${Store.mode==='nube'?'<button class="btn danger" data-act="logout">Cerrar sesión</button>':''}</div>
- <h2 style="margin-top:24px">Instalar en el teléfono</h2><p class="muted small">${matchMedia('(display-mode: standalone)').matches?'La app ya está instalada en este dispositivo.':INSTALL?'Toca el botón para instalar Minilab Stock como app.':'En Chrome: menú ⋮ › «Instalar app» o «Agregar a la pantalla principal».'}</p>${INSTALL&&!matchMedia('(display-mode: standalone)').matches?'<button class="btn amber" data-act="install">Instalar app</button>':''}</section></div>`},
+ <h2 style="margin-top:24px">Instalar en el teléfono</h2><p class="muted small">${matchMedia('(display-mode: standalone)').matches?'La app ya está instalada en este dispositivo.':INSTALL?'Toca el botón para instalar Minilab Stock como app.':'En Chrome: menú ⋮ › «Instalar app» o «Agregar a la pantalla principal».'}</p>${INSTALL&&!matchMedia('(display-mode: standalone)').matches?'<button class="btn amber" data-act="install">Instalar app</button>':''}</section></div>${coloresHTML()}`},
 mas(){return`<div class="vh"><div><h1>Más</h1></div></div><div class="morel">${NAV.slice(4).map(([k,l,i])=>`<a href="#${k}">${ic(i)}${l}</a>`).join('')}</div>`}
 };
+function sbox(key,val,ph){return`<div class="sbox"><input data-f="${key}" value="${esc(val)}" placeholder="${esc(ph)}" aria-label="${esc(ph)}"><button class="icb" data-act="vsearch" data-key="${key}" title="Buscar por voz" aria-label="Buscar por voz">${ic('mic')}</button></div>`}
 function pcard(p){const s=stockDe(p.id),[c,t]=estado(s,p.minimo),pv=proxVence(p.id),d=daysTo(pv);const w=Math.min(100,s/Math.max(1,Number(p.minimo||1)*2)*100);
- return`<article class="pcard" style="--c:${color(p.color)}"><div class="dish"></div><div><h3>${esc(p.nombre)}</h3><p class="muted">${esc(p.codigo)} · ${esc(p.formato)} ${nfx(Number(p.volUnidad||0),1)} mL</p></div><div class="pc-stock"><b>${nf(s)}</b><span>${esc(plural(p.formato,s))}</span></div><div><p class="muted">${esc(p.categoria)}</p></div>
+ return`<article class="pcard" style="--c:${color(p.color)}"><div class="dish"></div><div><h3>${esc(p.nombre)}</h3><p class="muted">${esc(p.codigo)} · ${esc(p.formato)} ${nfx(Number(p.volUnidad||0),1)} mL</p></div><div class="pc-stock"><b>${nf(s)}</b><span>${esc(plural(p.formato,s))}</span></div><div><p class="muted">${esc(catOf(p))}</p></div>
  <div class="meter"><i style="width:${w}%"></i></div>
- <div class="pc-meta"><span class="chip ${c}">${t}</span><span>Mín. ${nf(Number(p.minimo||0))}</span><span>${pv?'Vence '+fdate(pv)+(d<0?' (vencido)':''):'Sin lotes'}</span><span>${clp(Number(p.precio||0))} c/u</span></div>
- <div class="pc-act"><button class="btn sm" data-act="go-elab" data-id="${esc(p.id)}">Elaborar</button><button class="btn sm amber" data-act="go-venta" data-id="${esc(p.id)}">Vender</button><button class="icb" data-act="prod-adj" data-id="${esc(p.id)}" title="Ajustar stock" aria-label="Ajustar stock">${ic('adj')}</button><button class="icb" data-act="prod-edit" data-id="${esc(p.id)}" title="Editar" aria-label="Editar">${ic('edit')}</button><button class="icb" data-act="speak-prod" data-id="${esc(p.id)}" title="Escuchar" aria-label="Escuchar">${ic('spk')}</button></div></article>`}
+ <div class="pc-meta"><span class="chip ${c}">${t}</span><span>Mín. ${nf(Number(p.minimo||0))}</span><span>${pv?'Vence '+fdate(pv)+(d<0?' (vencido)':''):'Sin lotes'}</span></div>
+ <div class="pc-act"><button class="btn sm" data-act="go-elab" data-id="${esc(p.id)}">Elaborar</button><button class="icb" data-act="prod-adj" data-id="${esc(p.id)}" title="Ajustar stock" aria-label="Ajustar stock">${ic('adj')}</button><button class="icb" data-act="prod-edit" data-id="${esc(p.id)}" title="Editar" aria-label="Editar">${ic('edit')}</button><button class="icb" data-act="speak-prod" data-id="${esc(p.id)}" title="Escuchar" aria-label="Escuchar">${ic('spk')}</button></div></article>`}
 function movTxt(m){const p=P(m.productoId);const n=esc(p?p.nombre:m.producto||m.insumo||'');
  if(m.tipo==='venta')return`${n}${m.cliente?` → <b>${esc(m.cliente)}</b>`:''}<div class="small muted">${(m.lotes||[]).map(l=>esc(l.cod)+' ('+nf(l.cant)+')').join(', ')}</div>`;
  if(m.tipo==='elaboracion')return`${n} · lote <b>${esc(m.loteCod)}</b><div class="small muted">${nfx(Number(m.volumen||0),1)} mL · ${(m.consumo||[]).map(c=>esc(c.nombre)+' '+nfx(Number(c.cant),2)+' '+esc(c.unidad)).join(', ')}</div>`;
@@ -291,7 +301,7 @@ function elabRes(){const c=calcElab(F.elab);
  if(!c)return`<div class="big"><span>Volumen total a preparar</span><b>— L</b><small>Elige un producto para ver la receta</small></div><p class="muted">El cálculo usa la receta de cada producto: concentración en g/L o mL/L sobre el volumen total, o cantidad fija por unidad (placas, tubos).</p>`;
  if(c.err)return`<div class="big"><span>${esc(c.p.nombre)}</span><b>— L</b><small>${esc(c.err)}</small></div>`;
  const fmtq=x=>x.unidad==='unid'?nf(x.q):nfx(x.q,2);
- return`<div class="big"><span>Volumen total · ${esc(c.p.nombre)}</span><b>${nfx(c.Vml/1000,3)} L</b><small>${nf(c.n)} × ${nfx(c.v,2)} mL + ${nfx(c.m,1)}% merma = ${nfx(c.Vml,2)} mL</small></div>
+ return`<div class="big"><span>Volumen total · ${esc(c.p.nombre)}</span><b>${nfx(c.Vml/1000,3)} L</b><small>${nf(c.n)} × ${nfx(c.v,2)} mL = ${nfx(c.Vml,2)} mL</small></div>
  ${c.items.length?`<div class="scroll"><table class="weigh"><thead><tr><th>Insumo</th><th class="n">Pesar / medir</th><th class="n">Stock después</th></tr></thead><tbody>${c.items.map(x=>`<tr><td><b style="font:600 15px Inter">${esc(x.ins?x.ins.nombre:'Insumo eliminado')}</b><div class="formula">${esc(x.formula)}</div></td><td class="n"><b>${fmtq(x)}</b> ${esc(x.unidad)}</td><td class="n ${x.despues<0?'down':''}">${nfx(x.despues,2)} ${esc(x.unidad)}<div class="formula">hay ${nfx(x.disp,2)}</div></td></tr>`).join('')}<tr><td><b style="font:600 15px Inter">Agua destilada</b><div class="formula">volumen total − líquidos agregados</div></td><td class="n"><b>${nfx(c.agua,1)}</b> mL</td><td></td></tr></tbody></table></div>`:'<p class="alert warn">Este producto no tiene receta. Agrégala con «Editar receta» para calcular lo que debes pesar.</p>'}
  <div class="minis"><div class="mini"><span>Costo de insumos</span><b>${clp(c.costo)}</b></div><div class="mini"><span>Costo por unidad</span><b>${clp(c.costoU)}</b></div><div class="mini"><span>Máximo con tu stock</span><b>${Number.isFinite(c.max)?nf(c.max)+' u':'—'}</b></div></div>
  ${c.falta.length?`<p class="alert bad">Falta stock de ${c.falta.map(x=>esc(x.ins?x.ins.nombre:'insumo eliminado')).join(', ')}.</p>`:c.items.length?'<p class="alert ok">Hay insumos suficientes para esta elaboración.</p>':''}`}
@@ -305,7 +315,7 @@ function ventaRes(){const c=calcVenta(F.venta);
  ${Number(c.p.minimo)&&c.despues<Number(c.p.minimo)&&c.falta<=0?`<p class="alert warn">Después de esta venta quedarás bajo el mínimo (${nf(c.p.minimo)}).</p>`:''}`}
 function calcRes(){const c=F.calc,g=k=>num(c[k]);const o=[];
  {const a=g('c_conc'),b=g('c_vol');const r=a*b/1000;o.push(a>0&&b>0?`<b>${nfx(R(r,3),3)} g</b><span class="formula">${nfx(a,3)} g/L × ${nfx(b/1000,4)} L${r<1?' = '+nfx(R(r*1000,1),1)+' mg':''}</span>`:'<span class="muted">Ingresa concentración y volumen</span>')}
- {const v=g('u_vol'),u=g('u_vu'),m=g('u_m')||0;const per=u*(1+m/100);o.push(v>0&&u>0?`<b>${nf(Math.floor(v/per+1e-9))} unidades</b><span class="formula">${nfx(v,2)} ÷ (${nfx(u,2)} × ${nfx(1+m/100,3)}) = ${nfx(v/per,2)} · sobran ${nfx(R(v-Math.floor(v/per+1e-9)*per,2),2)} mL</span>`:'<span class="muted">Ingresa volumen y mL por unidad</span>')}
+ {const v=g('u_vol'),u=g('u_vu'),m=0;const per=u*(1+m/100);o.push(v>0&&u>0?`<b>${nf(Math.floor(v/per+1e-9))} unidades</b><span class="formula">${nfx(v,2)} ÷ ${nfx(u,2)} = ${nfx(v/per,2)} · sobran ${nfx(R(v-Math.floor(v/per+1e-9)*per,2),2)} mL</span>`:'<span class="muted">Ingresa volumen y mL por unidad</span>')}
  {const k=['d_c1','d_v1','d_c2','d_v2'],vals=k.map(g),empty=vals.map(x=>!Number.isFinite(x));let s;
   if(empty.filter(Boolean).length!==1)s='<span class="muted">Completa tres valores y deja uno vacío</span>';else{const[c1,v1,c2,v2]=vals;const i=empty.indexOf(true);let r,l;
    if(i===0){r=c2*v2/v1;l='C₁'}if(i===1){r=c2*v2/c1;l='V₁'}if(i===2){r=c1*v1/v2;l='C₂'}if(i===3){r=c1*v1/c2;l='V₂'}
@@ -314,7 +324,7 @@ function calcRes(){const c=F.calc,g=k=>num(c[k]);const o=[];
  o.forEach((h,i)=>{const el=$('#cr'+(i+1));if(el)el.innerHTML=h})}
 function preview(){const pf=S.perfil;const ps=prods();
  return`<div class="paper"><div class="ph"><img src="${esc(S.logo||DEFLOGO)}" alt=""><div><b style="font:700 20px Outfit">Informe de stock</b><div style="font-size:13px;opacity:.9">${esc(pf.empresa)} · ${new Date().toLocaleDateString('es-CL',{day:'2-digit',month:'long',year:'numeric'})} · Responsable: ${esc(pf.nombre)}</div></div></div>
- <div class="pb scroll">${ps.length?`<table><thead><tr><th>Producto</th><th>Formato</th><th class="n">Stock</th><th class="n">Mínimo</th><th>Estado</th><th>Próx. vence</th><th class="n">Valor</th></tr></thead><tbody>${ps.map(p=>{const s=stockDe(p.id),[c,t]=estado(s,p.minimo);return`<tr><td>${esc(p.nombre)}</td><td>${esc(p.formato)} ${nfx(Number(p.volUnidad||0),1)} mL</td><td class="n"><b>${nf(s)}</b></td><td class="n">${nf(Number(p.minimo||0))}</td><td><span class="chip ${c}">${t}</span></td><td>${fdate(proxVence(p.id))}</td><td class="n">${clp(s*Number(p.precio||0))}</td></tr>`}).join('')}</tbody></table>`:'<p>Sin productos.</p>'}</div></div>`}
+ <div class="pb scroll">${ps.length?`<table><thead><tr><th>Producto</th><th>Formato</th><th class="n">Stock</th><th class="n">Mínimo</th><th>Estado</th><th>Próx. vence</th></tr></thead><tbody>${ps.map(p=>{const s=stockDe(p.id),[c,t]=estado(s,p.minimo);return`<tr><td>${esc(p.nombre)}</td><td>${esc(p.formato)} ${nfx(Number(p.volUnidad||0),1)} mL</td><td class="n"><b>${nf(s)}</b></td><td class="n">${nf(Number(p.minimo||0))}</td><td><span class="chip ${c}">${t}</span></td><td>${fdate(proxVence(p.id))}</td></tr>`}).join('')}</tbody></table>`:'<p>Sin productos.</p>'}</div></div>`}
 
 /* ========== gráfico ========== */
 function drawChart(){const box=$('#chart');if(!box)return;const s=box.querySelector('svg');const W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
@@ -323,7 +333,7 @@ function drawChart(){const box=$('#chart');if(!box)return;const s=box.querySelec
  const lab=v=>chartMode==='v'?'$'+short(v):short(v);let g='';
  if(!narrow)for(let i=0;i<=4;i++){const y=T+ih-ih*i/4;g+=`<line x1="${L}" x2="${W-Rr}" y1="${y}" y2="${y}" stroke="currentColor" stroke-opacity=".12"/><text x="${L-8}" y="${y+4}" text-anchor="end" font-size="12" fill="currentColor" opacity=".6">${esc(lab(mx*i/4))}</text>`}
  d.forEach((x,i)=>{const v=vals[i],h=ih*v/mx,cx=L+slot*i+slot/2,y=T+ih-h;const last=i===5;
-  g+=`<rect x="${cx-bw/2}" y="${y}" width="${bw}" height="${Math.max(h,1)}" rx="6" fill="${last?'#e0457b':'#0e7c86'}"/>`;
+  g+=`<rect x="${cx-bw/2}" y="${y}" width="${bw}" height="${Math.max(h,1)}" rx="6" style="fill:${last?'var(--rose)':'var(--teal)'}"/>`;
   if(v>0)g+=`<text x="${cx}" y="${y-6}" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor">${esc(lab(v))}</text>`;
   g+=`<text x="${cx}" y="${H-10}" text-anchor="middle" font-size="12" fill="currentColor" opacity=".7">${esc(x.lab)}</text>`});
  s.innerHTML=g}
@@ -333,15 +343,16 @@ let MOK=null;
 function modal(title,body,actions){$('#modal').innerHTML=`<div class="mbox" role="dialog" aria-modal="true"><div class="mh"><h2>${title}</h2><button class="icb" data-act="mclose" aria-label="Cerrar">×</button></div><div class="mb">${body}</div><div class="mf">${actions}</div></div>`;$('#modal').hidden=false;const f=$('#modal input,#modal select');if(f)f.focus()}
 function closeModal(){$('#modal').hidden=true;$('#modal').innerHTML='';MOK=null}
 function confirmBox(title,html,ok,fn){modal(esc(title),html,`<button class="btn ghost" data-act="mclose">Cancelar</button><button class="btn" data-act="mok">${esc(ok)}</button>`);MOK=fn}
-const CATS=['Medio sólido','Medio selectivo','Medio diferencial','Caldo','Medio de transporte','Solución','Otro'];
+const CATS=['Agares','Caldos','Aguas peptonadas'];
+const catOf=p=>CATS.includes(p.categoria)?p.categoria:/pepton/i.test(p.nombre||'')?'Aguas peptonadas':/caldo/i.test(p.nombre||'')?'Caldos':'Agares';
 const FORMS=['Placa','Tubo','Frasco','Bolsa','Vial'];
 function recRow(r={}){return`<div class="rec"><select class="r-ins" aria-label="Insumo">${opt('','Insumo…',r.insumoId)}${insums().map(x=>opt(x.id,`${x.nombre} (${x.unidad})`,r.insumoId)).join('')}</select><input class="r-cant" inputmode="decimal" placeholder="Cantidad" value="${esc(r.cant??'')}" aria-label="Cantidad"><select class="r-base" aria-label="Base">${opt('g/L','g por litro',r.base)}${opt('mL/L','mL por litro',r.base)}${opt('u','por unidad',r.base)}</select><button type="button" class="icb" data-act="rec-del" aria-label="Quitar">×</button></div>`}
-function openProd(id){const p=id?P(id):{nombre:'',codigo:'',categoria:'Medio sólido',formato:'Placa',volUnidad:20,minimo:20,precio:'',vidaUtil:30,color:'#e0457b',receta:[],notas:''};if(!p)return;
+function openProd(id){const p=id?P(id):{nombre:'',codigo:'',categoria:'Agares',formato:'Placa',volUnidad:20,minimo:20,precio:'',vidaUtil:30,color:'#e0457b',receta:[],notas:''};if(!p)return;
  modal(id?'Editar producto':'Nuevo producto',`<form id="pf"><div class="fgrid">
  ${fld('Nombre',`<input name="nombre" required value="${esc(p.nombre)}" placeholder="Agar Sangre">`)}${fld('Código de lote',`<input name="codigo" maxlength="5" value="${esc(p.codigo)}" placeholder="AS">`)}
- ${fld('Categoría',`<select name="categoria">${CATS.map(c=>opt(c,c,p.categoria)).join('')}</select>`)}${fld('Formato',`<select name="formato">${FORMS.map(c=>opt(c,c,p.formato)).join('')}</select>`)}
+ ${fld('Categoría',`<select name="categoria">${CATS.map(c=>opt(c,c,catOf(p))).join('')}</select>`)}${fld('Formato',`<select name="formato">${FORMS.map(c=>opt(c,c,p.formato)).join('')}</select>`)}
  ${fld('mL por unidad',`<input name="volUnidad" inputmode="decimal" value="${esc(p.volUnidad)}">`)}${fld('Stock mínimo',`<input name="minimo" inputmode="decimal" value="${esc(p.minimo)}">`)}
- ${fld('Precio venta $ c/u',`<input name="precio" inputmode="decimal" value="${esc(p.precio)}">`)}${fld('Vida útil (días)',`<input name="vidaUtil" inputmode="numeric" value="${esc(p.vidaUtil)}">`)}
+ ${fld('Vida útil (días)',`<input name="vidaUtil" inputmode="numeric" value="${esc(p.vidaUtil)}">`)}
  ${fld('Color del medio',`<input type="color" name="color" value="${color(p.color)}">`)}</div>
  <h3 style="margin:18px 0 4px">Receta</h3><p class="small muted" style="margin:0 0 10px">Según la etiqueta del fabricante. Ej: Mueller Hinton 38 g/L · sangre de cordero 50 mL/L (5%) · placa Petri 1 por unidad.</p>
  <div id="recRows">${(p.receta||[]).map(recRow).join('')||recRow()}</div><button type="button" class="btn sm ghost" data-act="rec-add">${ic('plus')} Agregar insumo</button>
@@ -380,10 +391,10 @@ function merma(lid){const l=S.lotes.find(x=>x.id===lid);if(!l)return;const p=P(l
 
 /* ========== catálogo base ========== */
 async function seed(){
- const ins=[['col','Agar Columbia base (polvo)','Medio deshidratado','g'],['san','Sangre de cordero desfibrinada','Suplemento','mL'],['mac','Agar MacConkey (polvo)','Medio deshidratado','g'],['mh','Agar Mueller Hinton (polvo)','Medio deshidratado','g'],['sab','Agar Sabouraud dextrosa (polvo)','Medio deshidratado','g'],['cled','Agar CLED (polvo)','Medio deshidratado','g'],['tio','Caldo tioglicolato (polvo)','Medio deshidratado','g'],['bhi','Caldo BHI (polvo)','Medio deshidratado','g'],['pla','Placas Petri 90 mm','Material','unid'],['tub','Tubos con tapa 16×125','Material','unid']];
+ const ins=[['col','Agar Columbia base (polvo)','Medio deshidratado','g'],['san','Sangre de cordero desfibrinada','Suplemento','mL'],['mac','Agar MacConkey (polvo)','Medio deshidratado','g'],['mh','Agar Mueller Hinton (polvo)','Medio deshidratado','g'],['sab','Agar Sabouraud dextrosa (polvo)','Medio deshidratado','g'],['cled','Agar CLED (polvo)','Medio deshidratado','g'],['tio','Caldo tioglicolato (polvo)','Medio deshidratado','g'],['bhi','Caldo BHI (polvo)','Medio deshidratado','g'],['pla','Placas Petri 90 mm','Material','unid'],['tub','Tubos con tapa 16×125','Material','unid'],['pep','Agua peptonada tamponada (polvo)','Medio deshidratado','g']];
  const ids={};const exist=n=>S.insumos.find(x=>norm(x.nombre)===norm(n));
  for(const[k,n,t,u]of ins){const e=exist(n);if(e){ids[k]=e.id;continue}const id=uid();ids[k]=id;await Store.put('insumos',{id,nombre:n,tipo:t,unidad:u,cantidad:0,minimo:u==='unid'?100:u==='mL'?200:250,costo:0,proveedor:'',lote:'',vence:''})}
- const pr=[['Agar Sangre','AS','Medio sólido','Placa',20,'#b3172f',30,[['col',39,'g/L'],['san',50,'mL/L'],['pla',1,'u']]],['Agar MacConkey','MC','Medio selectivo','Placa',20,'#d8467f',30,[['mac',50,'g/L'],['pla',1,'u']]],['Agar Mueller Hinton','MH','Medio sólido','Placa',25,'#e2b35c',30,[['mh',38,'g/L'],['pla',1,'u']]],['Agar Sabouraud','SAB','Medio selectivo','Placa',20,'#e9cf8a',45,[['sab',65,'g/L'],['pla',1,'u']]],['Agar CLED','CL','Medio diferencial','Placa',20,'#5aa9a0',30,[['cled',36.2,'g/L'],['pla',1,'u']]],['Caldo Tioglicolato','TIO','Caldo','Tubo',10,'#f0d9a0',60,[['tio',29.8,'g/L'],['tub',1,'u']]],['Caldo BHI','BHI','Caldo','Tubo',5,'#d9a94e',60,[['bhi',37,'g/L'],['tub',1,'u']]]];
+ const pr=[['Agar Sangre','AS','Agares','Placa',20,'#b3172f',30,[['col',39,'g/L'],['san',50,'mL/L'],['pla',1,'u']]],['Agar MacConkey','MC','Agares','Placa',20,'#d8467f',30,[['mac',50,'g/L'],['pla',1,'u']]],['Agar Mueller Hinton','MH','Agares','Placa',25,'#e2b35c',30,[['mh',38,'g/L'],['pla',1,'u']]],['Agar Sabouraud','SAB','Agares','Placa',20,'#e9cf8a',45,[['sab',65,'g/L'],['pla',1,'u']]],['Agar CLED','CL','Agares','Placa',20,'#5aa9a0',30,[['cled',36.2,'g/L'],['pla',1,'u']]],['Caldo Tioglicolato','TIO','Caldos','Tubo',10,'#f0d9a0',60,[['tio',29.8,'g/L'],['tub',1,'u']]],['Caldo BHI','BHI','Caldos','Tubo',5,'#d9a94e',60,[['bhi',37,'g/L'],['tub',1,'u']]],['Agua Peptonada','AP','Aguas peptonadas','Tubo',9,'#d9c99a',60,[['pep',20,'g/L'],['tub',1,'u']]]];
  let n=0;for(const[nom,cod,cat,fo,vol,col,vida,rec]of pr){if(S.productos.find(p=>norm(p.nombre)===norm(nom)))continue;n++;await Store.put('productos',{id:uid(),nombre:nom,codigo:cod,categoria:cat,formato:fo,volUnidad:vol,minimo:fo==='Placa'?30:20,precio:0,vidaUtil:vida,color:col,receta:rec.map(([k,c,b])=>({insumoId:ids[k],cant:c,base:b})),notas:'Concentración típica de etiqueta: confirma con la de tu marca.'})}
  toast(n?`Catálogo cargado: ${n} productos. Revisa concentraciones, precios y stock de insumos.`:'El catálogo base ya estaba cargado');render()}
 
@@ -394,7 +405,7 @@ function speak(t){if(TTS){TTS.speak(t.slice(0,1990),{voice:S.perfil.voz||'airy',
 let voiceActive=false;function speakIf(t){if(voiceActive)speak(t)}
 function stopVoice(){try{if(TTS)TTS.stop()}catch(e){}try{window.speechSynthesis&&window.speechSynthesis.cancel()}catch(e){}spkUI(false)}
 function txtResumen(){const al=alertas(),m=months6()[5];const u=prods().reduce((s,p)=>s+stockDe(p.id),0);
- return`Hola ${S.perfil.nombre}. Tienes ${nf(u)} unidades en stock, en ${S.productos.length} productos, valorizadas en ${nf(Math.round(valorStock()))} pesos. Este mes elaboraste ${nf(m.prod)} unidades y vendiste ${nf(Math.round(m.ventas))} pesos. ${al.length?`Tienes ${al.length} avisos. ${al.slice(0,4).map(a=>a.voz).join('. ')}.`:'No hay avisos pendientes.'}`}
+ return`Hola ${S.perfil.nombre}. Tienes ${nf(u)} unidades en stock, en ${S.productos.length} productos. Este mes elaboraste ${nf(m.prod)} unidades. ${al.length?`Tienes ${al.length} avisos. ${al.slice(0,4).map(a=>a.voz).join('. ')}.`:'No hay avisos pendientes.'}`}
 function txtStock(){const ps=prods();return ps.length?'Stock actual. '+ps.map(p=>{const s=stockDe(p.id);return`${p.nombre}: ${nf(s)} ${plural(p.formato,s)}`}).join('. ')+'.':'Aún no hay productos registrados.'}
 function txtProd(p){const s=stockDe(p.id),pv=proxVence(p.id);return`De ${p.nombre} quedan ${nf(s)} ${plural(p.formato,s)}${Number(p.minimo)&&s<Number(p.minimo)?`, bajo el mínimo de ${nf(p.minimo)}`:''}.${pv?` El próximo lote vence el ${fdate(pv)}.`:''}`}
 function txtElab(){const c=calcElab(F.elab);if(!c||c.err)return'Elige un producto e ingresa las unidades para escuchar la receta.';return`Para ${nf(c.n)} ${plural(c.p.formato,c.n)} de ${c.p.nombre} necesitas ${nfx(c.Vml,1)} mililitros en total. `+c.items.map(x=>`${x.ins?x.ins.nombre:'insumo'}: ${x.unidad==='unid'?nf(x.q)+' unidades':nfx(x.q,2)+(x.unidad==='g'?' gramos':' mililitros')}`).join('. ')+`. Agua destilada: ${nfx(c.agua,0)} mililitros.`}
@@ -425,7 +436,7 @@ function wireDict(){if(!DICT)return;let base='';
  DICT.onState(({state})=>{const was=vListening;vListening=state==='listening';if(vListening&&!was)base=$('#vtext').value.trim();vUI();if(was&&!vListening&&$('#vtext').value.trim())runCmd($('#vtext').value)})}
 function startDict(){if(!DICT||vListening)return;$('#vtext').value='';$('#vres').innerHTML='';DICT.start().catch(e=>{if(e&&e.code==='not_granted'){DICT=null;vUI();toast('Sin permiso de micrófono. Puedes escribir o usar el dictado del teclado.')}})}
 function openVoice(){voiceActive=true;$('#vsheet').hidden=false;vUI();
- $('#vex').innerHTML=['¿Cuánto queda de agar sangre?','Elaboré 40 placas de MacConkey','Vendí 10 placas de agar sangre a Clínica Alemana','Lee el resumen','Escuchar avisos'].map(t=>`<button data-act="vex">${esc(t)}</button>`).join('');
+ $('#vex').innerHTML=['¿Cuánto queda de agar sangre?','Elaboré 40 placas de MacConkey','Busca agua peptonada','Lee el resumen','Escuchar avisos'].map(t=>`<button data-act="vex">${esc(t)}</button>`).join('');
  if(DICT)startDict();else $('#vtext').focus()}
 const NW={un:1,uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,veintiuno:21,veintidos:22,veinticinco:25,treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90,cien:100,ciento:100,doscientos:200,trescientos:300,cuatrocientos:400,quinientos:500,mil:1000};
 function qty(t){const m=t.match(/(\d+(?:[.,]\d+)?)/);if(m)return num(m[1]);const w=t.split(' ');for(let i=0;i<w.length;i++){if(NW[w[i]]!=null){let v=NW[w[i]];if(w[i+1]==='y'&&NW[w[i+2]]!=null&&NW[w[i+2]]<10)v+=NW[w[i+2]];return v}}return NaN}
@@ -438,14 +449,11 @@ function runCmd(raw){const res=$('#vres');const t=norm(raw);if(!t)return;
  if(go){location.hash=go[0];say(`Abriendo ${esc(go[1])}`,'');return}
  if(/\b(resumen|como va|como vamos|estado general)\b/.test(t)){const s=txtResumen();say(esc(s),s);return}
  if(/\b(aviso\w*|alerta\w*|venc\w*)\b/.test(t)){const a=alertas();const s=a.length?`Tienes ${a.length} avisos. `+a.slice(0,6).map(x=>x.voz).join('. ')+'.':'No hay avisos. Todo está en orden.';say(esc(s),s);return}
- let cli='';const cm=raw.match(/.*\s(?:al|a|para)\s+(?:la\s|el\s)?(.+)$/i);
- if(/\b(vend\w*|despach\w*|venta)\b/.test(t)){if(cm&&!findProd(norm(cm[1])))cli=cm[1].trim().replace(/[.,;]+$/,'');
-  const tt=cli?norm(raw.slice(0,raw.length-cm[1].length)):t;const p=findProd(tt),q=qty(tt);
-  if(!p){say('No reconocí el producto. Prueba: «Vendí 10 placas de agar sangre a Clínica Alemana».','No reconocí el producto.');return}
-  F.venta={...F.venta,pid:p.id,q:Number.isFinite(q)?String(q):'',precio:String(p.precio||''),cliente:cli,fecha:today()};
-  const c=calcVenta(F.venta);if(!c||c.err){location.hash='vender';say(`Abrí Vender con ${esc(p.nombre)}. Indica la cantidad.`,`Indica la cantidad de ${p.nombre}.`);return}
-  res.innerHTML=`<div class="alert ${c.falta>0?'bad':'n'}" style="font-size:16px">Vender <b>${nf(c.q)} ${esc(plural(p.formato,c.q))}</b> de <b>${esc(p.nombre)}</b>${cli?` a <b>${esc(cli)}</b>`:''} · total <b>${clp(c.total)}</b>. ${c.falta>0?`Solo hay ${nf(c.disp)}.`:`Quedarán ${nf(c.despues)}.`}</div><div class="row" style="margin-top:10px">${c.falta>0?'':'<button class="btn amber" data-act="v-venta">Confirmar venta</button>'}<button class="btn ghost" data-act="v-open-venta">Revisar en Vender</button></div>`;
-  speak(c.falta>0?`Solo hay ${nf(c.disp)} de ${p.nombre}.`:`¿Confirmo la venta de ${nf(c.q)} ${plural(p.formato,c.q)} de ${p.nombre}${cli?' a '+cli:''},${c.total?` por ${nf(c.total)} pesos`:""}?`);return}
+ if(/\b(busca\w*|buscar|encuentra\w*)\b/.test(t)){const term=raw.replace(/^.*?\b(busca\w*|buscar|encuentra\w*)\b\s*(?:el|la|los|las|un|una)?\s*/i,'').replace(/[.,;!?]+$/,'').trim();
+  if(!term){say('Dime qué buscar. Por ejemplo: «Busca agar sangre».','');return}
+  const ins=S.insumos.some(x=>norm(x.nombre).includes(norm(term)))&&!S.productos.some(x=>norm(x.nombre+' '+x.codigo).includes(norm(term)));
+  if(ins)F.ins.q=term;else{F.stock.q=term;F.stock.cat=''}
+  const dest=ins?'insumos':'stock';location.hash=dest;if(cur===dest)render();say(`Buscando «${esc(term)}»`,'');return}
  if(/\b(elabor\w*|prepar\w*|hice|hicimos|produj\w*|fabriq\w*|registr\w*)\b/.test(t)){const p=findProd(t),q=qty(t);
   if(!p){say('No reconocí el medio. Prueba: «Elaboré 40 placas de MacConkey».','No reconocí el medio.');return}
   F.elab={...F.elab,pid:p.id,n:Number.isFinite(q)?String(q):'',vol:String(p.volUnidad||''),merma:String(S.perfil.merma??5),fecha:today(),lote:'',vence:''};
@@ -479,11 +487,11 @@ const TBL={theme:'grid',margin:{top:38,left:14,right:14,bottom:18},styles:{font:
 function stCell(d){if(d.section!=='body'||d.column.dataKey!=='est')return;const v=d.cell.raw;d.cell.styles.fontStyle='bold';d.cell.styles.textColor=v==='Agotado'||v==='Vencido'?[198,47,58]:v==='Bajo mínimo'||v==='Por vencer'?[179,107,0]:[24,134,75]}
 async function pdfStock(){toast('Preparando PDF…');try{await pdfLibs()}catch(e){toast('No se pudo cargar el generador de PDF. Revisa tu conexión.','bad');return}
  const{jsPDF}=window.jspdf;const doc=new jsPDF({unit:'mm',format:'a4'});const logo=await logoPNG();const ps=prods();const al=alertas();
- const units=ps.reduce((s,p)=>s+stockDe(p.id),0);let y=pdfKpis(doc,40,[['Productos',nf(ps.length)],['Unidades en stock',nf(units)],['Valor del stock',clp(valorStock())],['Avisos',nf(al.length)]]);
+ const units=ps.reduce((s,p)=>s+stockDe(p.id),0);let y=pdfKpis(doc,40,[['Productos',nf(ps.length)],['Unidades en stock',nf(units)],['Lotes activos',nf(S.lotes.filter(l=>Number(l.restante)>0).length)],['Avisos',nf(al.length)]]);
  y=pdfSection(doc,y,'Productos terminados');
- doc.autoTable({...TBL,startY:y+1,columns:[{header:'Producto',dataKey:'n'},{header:'Código',dataKey:'c'},{header:'Formato',dataKey:'f'},{header:'Stock',dataKey:'s'},{header:'Mínimo',dataKey:'m'},{header:'Estado',dataKey:'est'},{header:'Próx. vence',dataKey:'v'},{header:'Precio',dataKey:'p'},{header:'Valor',dataKey:'t'}],
-  body:ps.map(p=>{const s=stockDe(p.id);return{n:p.nombre,c:p.codigo,f:pt(`${p.formato} ${nfx(Number(p.volUnidad||0),1)} mL`),s:nf(s),m:nf(Number(p.minimo||0)),est:estado(s,p.minimo)[1],v:fdate(proxVence(p.id)),p:pt(clp(Number(p.precio||0))),t:pt(clp(s*Number(p.precio||0)))}}),
-  foot:[{n:'Total',c:'',f:'',s:nf(units),m:'',est:'',v:'',p:'',t:pt(clp(valorStock()))}],columnStyles:{s:{halign:'right'},m:{halign:'right'},p:{halign:'right'},t:{halign:'right'}},didParseCell:d=>{stCell(d);if(d.section==='foot'&&['s','t'].includes(d.column.dataKey))d.cell.styles.halign='right'}});
+ doc.autoTable({...TBL,startY:y+1,columns:[{header:'Producto',dataKey:'n'},{header:'Código',dataKey:'c'},{header:'Formato',dataKey:'f'},{header:'Stock',dataKey:'s'},{header:'Mínimo',dataKey:'m'},{header:'Estado',dataKey:'est'},{header:'Próx. vence',dataKey:'v'}],
+  body:ps.map(p=>{const s=stockDe(p.id);return{n:p.nombre,c:p.codigo,f:pt(`${p.formato} ${nfx(Number(p.volUnidad||0),1)} mL`),s:nf(s),m:nf(Number(p.minimo||0)),est:estado(s,p.minimo)[1],v:fdate(proxVence(p.id))}}),
+  foot:[{n:'Total',c:'',f:'',s:nf(units),m:'',est:'',v:''}],columnStyles:{s:{halign:'right'},m:{halign:'right'}},didParseCell:d=>{stCell(d);if(d.section==='foot'&&d.column.dataKey==='s')d.cell.styles.halign='right'}});
  const lotes=S.lotes.filter(l=>Number(l.restante)>0).sort((a,b)=>(a.vence||'').localeCompare(b.vence||''));
  if(lotes.length){y=pdfSection(doc,doc.lastAutoTable.finalY+10,'Lotes activos');doc.autoTable({...TBL,startY:y+1,columns:[{header:'Lote',dataKey:'l'},{header:'Producto',dataKey:'p'},{header:'Elaborado',dataKey:'e'},{header:'Vence',dataKey:'v'},{header:'Estado',dataKey:'est'},{header:'Inicial',dataKey:'i'},{header:'Disponible',dataKey:'d'}],
   body:lotes.map(l=>{const p=P(l.productoId),d=daysTo(l.vence);return{l:l.codigo,p:p?p.nombre:'',e:fdate(l.fecha),v:fdate(l.vence),est:d<0?'Vencido':d<=7?'Por vencer':'Vigente',i:nf(Number(l.cantidad)),d:nf(Number(l.restante))}}),columnStyles:{i:{halign:'right'},d:{halign:'right'}},didParseCell:stCell})}
@@ -496,15 +504,12 @@ async function pdfMes(){const mes=F.exp.mes||mesKey();toast('Preparando PDF…')
  const{jsPDF}=window.jspdf;const doc=new jsPDF({unit:'mm',format:'a4'});const logo=await logoPNG();const ms=movsOk().filter(m=>(m.fecha||'').startsWith(mes)).sort((a,b)=>(a.fecha||'').localeCompare(b.fecha||''));
  const el=ms.filter(m=>m.tipo==='elaboracion'),ve=ms.filter(m=>m.tipo==='venta');const tv=ve.reduce((s,m)=>s+Number(m.monto||0),0),tu=el.reduce((s,m)=>s+Number(m.cantidad||0),0);
  const lab=new Date(mes+'-15T12:00:00').toLocaleDateString('es-CL',{month:'long',year:'numeric'});
- let y=pdfKpis(doc,40,[['Unidades elaboradas',nf(tu)],['Lotes',nf(el.length)],['Ventas',clp(tv)],['Despachos',nf(ve.length)]]);
+ let y=pdfKpis(doc,40,[['Unidades elaboradas',nf(tu)],['Lotes',nf(el.length)],['Volumen preparado',pt(nfx(el.reduce((s,m)=>s+Number(m.volumen||0),0)/1000,1)+' L')],['Costo de insumos',pt(clp(el.reduce((s,m)=>s+Number(m.costo||0),0)))]]);
  y=pdfSection(doc,y,'Elaboraciones');doc.autoTable({...TBL,startY:y+1,head:[['Fecha','Producto','Lote','Unidades','Volumen','Costo insumos']],body:el.length?el.map(m=>[fdate(m.fecha.slice(0,10)),m.producto||'',m.loteCod||'',nf(Number(m.cantidad)),pt(nfx(Number(m.volumen||0)/1000,3)+' L'),pt(clp(Number(m.costo||0)))]):[['Sin elaboraciones','','','','','']],foot:[['Total','','',nf(tu),'',pt(clp(el.reduce((s,m)=>s+Number(m.costo||0),0)))]],columnStyles:{3:{halign:'right'},4:{halign:'right'},5:{halign:'right'}},didParseCell:d=>{if(d.section==='foot'&&d.column.index>=3)d.cell.styles.halign='right'}});
- y=pdfSection(doc,doc.lastAutoTable.finalY+10,'Ventas y despachos');doc.autoTable({...TBL,startY:y+1,head:[['Fecha','Cliente','Producto','Cantidad','Precio','Total']],body:ve.length?ve.map(m=>[fdate(m.fecha.slice(0,10)),m.cliente||'-',m.producto||'',nf(Number(m.cantidad)),pt(clp(Number(m.precio||0))),pt(clp(Number(m.monto||0)))]):[['Sin ventas','','','','','']],foot:[['Total','','',nf(ve.reduce((s,m)=>s+Number(m.cantidad||0),0)),'',pt(clp(tv))]],columnStyles:{3:{halign:'right'},4:{halign:'right'},5:{halign:'right'}},didParseCell:d=>{if(d.section==='foot'&&d.column.index>=3)d.cell.styles.halign='right'}});
- const cl={};ve.forEach(m=>{const k=m.cliente||'Sin cliente';cl[k]=(cl[k]||0)+Number(m.monto||0)});const ca=Object.entries(cl).sort((a,b)=>b[1]-a[1]);
- if(ca.length){y=pdfSection(doc,doc.lastAutoTable.finalY+10,'Ventas por cliente');doc.autoTable({...TBL,startY:y+1,head:[['Cliente','Total','% del mes']],body:ca.map(([k,v])=>[k,pt(clp(v)),nfx(tv?v/tv*100:0,1)+'%']),columnStyles:{1:{halign:'right'},2:{halign:'right'}}})}
- pdfFrame(doc,'Informe mensual','Elaboraciones y ventas de '+lab,logo);await save(`Informe_Minilab_${mes}.pdf`,doc.output('blob'))}
+ pdfFrame(doc,'Informe mensual','Elaboraciones de '+lab,logo);await save(`Informe_Minilab_${mes}.pdf`,doc.output('blob'))}
 async function xlsx(){toast('Preparando Excel…');try{await load(XLSXJS)}catch(e){toast('No se pudo cargar el generador de Excel.','bad');return}const X=window.XLSX;const wb=X.utils.book_new();
  const add=(name,rows,w)=>{const ws=X.utils.json_to_sheet(rows.length?rows:[{Info:'Sin datos'}]);ws['!cols']=w.map(x=>({wch:x}));X.utils.book_append_sheet(wb,ws,name)};
- add('Productos',prods().map(p=>{const s=stockDe(p.id);return{Producto:p.nombre,Codigo:p.codigo,Categoria:p.categoria,Formato:p.formato,'mL por unidad':Number(p.volUnidad||0),Stock:s,Minimo:Number(p.minimo||0),Estado:estado(s,p.minimo)[1],'Proximo vencimiento':proxVence(p.id),'Precio CLP':Number(p.precio||0),'Valor CLP':s*Number(p.precio||0),Receta:(p.receta||[]).map(r=>{const i=I(r.insumoId);return`${i?i.nombre:'?'} ${r.cant} ${r.base==='u'?'por unidad':r.base}`}).join('; ')}}),[26,8,18,10,12,9,9,13,16,11,12,60]);
+ add('Productos',prods().map(p=>{const s=stockDe(p.id);return{Producto:p.nombre,Codigo:p.codigo,Categoria:catOf(p),Formato:p.formato,'mL por unidad':Number(p.volUnidad||0),Stock:s,Minimo:Number(p.minimo||0),Estado:estado(s,p.minimo)[1],'Proximo vencimiento':proxVence(p.id),Receta:(p.receta||[]).map(r=>{const i=I(r.insumoId);return`${i?i.nombre:'?'} ${r.cant} ${r.base==='u'?'por unidad':r.base}`}).join('; ')}}),[26,8,18,10,12,9,9,13,16,60]);
  add('Lotes',S.lotes.slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).map(l=>{const p=P(l.productoId);return{Lote:l.codigo,Producto:p?p.nombre:'',Elaborado:l.fecha,Vence:l.vence,Inicial:Number(l.cantidad),Disponible:Number(l.restante),'Costo unitario CLP':Number(l.costoUnit||0)}}),[20,24,12,12,9,11,16]);
  add('Insumos',insums().map(x=>({Insumo:x.nombre,Tipo:x.tipo,Unidad:x.unidad,Stock:Number(x.cantidad||0),Minimo:Number(x.minimo||0),'Costo por unidad CLP':Number(x.costo||0),Proveedor:x.proveedor,Lote:x.lote,Vence:x.vence})),[32,18,8,10,10,18,18,12,12]);
  add('Movimientos',S.movs.slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).map(m=>({Fecha:(m.fecha||'').replace('T',' '),Tipo:m.tipo,Producto:m.producto||'',Insumo:m.insumo||'',Lote:m.loteCod||(m.lotes||[]).map(l=>l.cod).join(', '),Cantidad:Number(m.delta??m.cantidad??0),Cliente:m.cliente||'','Monto CLP':Number(m.monto||0),Detalle:m.detalle||'',Anulado:m.anulado?'Sí':''})),[17,12,22,22,20,10,22,12,30,8]);
@@ -573,6 +578,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'venta-go':doVenta(F.venta).then(ok=>ok&&render());break;
  case 'anular':{const m=S.movs.find(x=>x.id===id);confirmBox('Anular movimiento',`<p>Se anulará este movimiento y se restituirá el stock correspondiente. Quedará tachado en el historial.</p>`,'Anular',()=>anular(id).then(render));break}
  case 'mclose':closeModal();break;
+ case 'vsearch':voiceSearch(b.dataset.key,b);break;
+ case 'scat':F.stock.cat=b.dataset.v;render();break;
+ case 'theme':Store.cfg('perfil',{...S.perfil,tema:id});render();break;
+ case 'modo':Store.cfg('perfil',{...S.perfil,modo:b.dataset.v==='auto'?'':b.dataset.v});render();break;
  case 'file-dl':fileDl();break;
  case 'file-share':fileShare();break;
  case 'install':if(INSTALL){INSTALL.prompt();INSTALL.userChoice.finally(()=>{INSTALL=null;$('#instb').hidden=true;render()})}else toast('En Chrome: menú ⋮ › Instalar app');break;
