@@ -218,7 +218,7 @@ inicio(){
  if(!S.productos.length)return`<div class="hello"><div><p class="muted">${esc(hoy)}</p><h1>Hola, ${esc(S.perfil.nombre)}</h1></div></div>
  <div class="card empty"><div class="dish" style="--c:#e0457b;margin:0 auto 14px;width:72px;height:72px"></div><h2>Tu laboratorio está listo para empezar</h2><p>Carga el catálogo base con los agares, caldos y aguas peptonadas más usados y ajusta las cantidades según la etiqueta de tus marcas, o crea tus productos desde cero.</p>
  <div class="row" style="justify-content:center"><button class="btn" data-act="seed">Cargar catálogo base</button><button class="btn ghost" data-act="prod-new">Crear producto</button></div></div>`;
- return`<section class="hello"><div><p class="muted">${esc(hoy)}</p><h1>Hola, ${esc(S.perfil.nombre)}</h1><p>${al.length?`<b>${al.length} ${al.length===1?'aviso necesita':'avisos necesitan'} tu atención.</b>`:'Todo el stock está sobre el mínimo.'} Tienes ${nf(units)} unidades en stock.</p></div>
+ return`<section class="hello"><div class="row" style="flex-wrap:nowrap;align-items:center;gap:14px">${avatarHTML('sm')}<div><p class="muted">${esc(hoy)}</p><h1>Hola, ${esc(S.perfil.nombre)}</h1><p>${al.length?`<b>${al.length} ${al.length===1?'aviso necesita':'avisos necesitan'} tu atención.</b>`:'Todo el stock está sobre el mínimo.'} Tienes ${nf(units)} unidades en stock.</p></div></div>
  <div class="row"><button class="btn ghost" data-act="speak-resumen">${ic('spk')} Escuchar resumen</button><a class="btn" href="#elaborar">${ic('flask')} Elaborar</a></div></section>
  <div class="kpis">
   <div class="kpi hero"><span>Elaborado en ${esc(mv.lab)}</span><b>${nf(mv.prod)}</b><small>${ch===null?'unidades · primer mes con producción':'unidades · '+(ch>=0?'▲ ':'▼ ')+Math.abs(ch)+'% vs. '+esc(mp.lab)}</small></div>
@@ -286,7 +286,7 @@ exportar(){const mes=F.exp.mes;
  <h2 style="margin:26px 0 12px">Vista previa del informe de stock</h2>${preview()}`},
 perfil(){const p=S.perfil;
  return`<div class="vh"><div><h1>Perfil</h1><p>Estos datos y el logo aparecen en los informes exportados.</p></div></div>
- <div class="grid2"><section class="card"><div class="row" style="margin-bottom:16px"><div class="avatar">${esc((p.nombre||'V').charAt(0).toUpperCase())}</div><div><h2>${esc(p.nombre)}</h2><p class="muted" style="margin:4px 0 0">${esc(p.cargo)} · ${esc(p.empresa)}</p></div></div>
+ <div class="grid2"><section class="card"><div class="row" style="margin-bottom:16px">${avatarHTML()}<div><h2>${esc(p.nombre)}</h2><p class="muted" style="margin:4px 0 8px">${esc(p.cargo)} · ${esc(p.empresa)}</p><div class="row"><label class="btn sm ghost">${ic('plus')} ${p.foto?'Cambiar foto':'Subir foto'}<input type="file" accept="image/*" id="fotoin" hidden></label>${p.foto?'<button class="btn sm ghost" data-act="foto-del">Quitar</button>':''}</div></div></div>
  <form id="pform"><div class="fgrid">
  ${['nombre:Nombre','cargo:Cargo','empresa:Laboratorio','rut:RUT','direccion:Dirección','ciudad:Ciudad','telefono:Teléfono','email:Correo'].map(s=>{const[k,l]=s.split(':');return fld(l,`<input name="${k}" value="${esc(p[k])}">`)}).join('')}
  
@@ -535,6 +535,9 @@ async function xlsx(){toast('Preparando Excel…');try{await load(XLSXJS)}catch(
 async function backup(){await save(`Respaldo_Minilab_${today()}.json`,JSON.stringify({app:'Minilab Stock',version:1,fecha:new Date().toISOString(),productos:S.productos,insumos:S.insumos,lotes:S.lotes,movs:S.movs,perfil:S.perfil},null,1))}
 async function restore(file){try{const j=JSON.parse(await file.text());if(j.app!=='Minilab Stock')throw 0;
  confirmBox('Restaurar respaldo',`<p>Se agregarán o reemplazarán <b>${(j.productos||[]).length}</b> productos, <b>${(j.insumos||[]).length}</b> insumos, <b>${(j.lotes||[]).length}</b> lotes y <b>${(j.movs||[]).length}</b> movimientos del ${esc(fdate((j.fecha||'').slice(0,10)))}.</p>`,'Restaurar',async()=>{toast('Restaurando…');for(const c of COLS)for(const o of j[c]||[])if(o&&typeof o.id==='string')await Store.put(c,o);if(j.perfil)await Store.cfg('perfil',{...DEFP,...j.perfil});toast('Respaldo restaurado');render()})}catch(e){toast('El archivo no es un respaldo de Minilab Stock','bad')}}
+const avatarHTML=(cls='')=>S.perfil.foto?`<img class="avatar ${cls}" src="${esc(S.perfil.foto)}" alt="Foto de ${esc(S.perfil.nombre)}">`:`<div class="avatar ${cls}">${esc((S.perfil.nombre||'V').charAt(0).toUpperCase())}</div>`;
+async function setFoto(file){try{const url=await new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(file)});const i=await imgLoad(url);const s=Math.min(i.naturalWidth,i.naturalHeight),c=document.createElement('canvas');c.width=c.height=256;c.getContext('2d').drawImage(i,(i.naturalWidth-s)/2,(i.naturalHeight-s)/2,s,s,0,0,256,256);
+ await Store.cfg('perfil',{...S.perfil,foto:c.toDataURL('image/jpeg',.85)});toast('Foto actualizada');render()}catch(e){toast('No se pudo leer la imagen','bad')}}
 async function setLogo(file){try{const url=await new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(file)});const i=await imgLoad(url);const sc=Math.min(1,360/Math.max(i.naturalWidth,i.naturalHeight));const c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*sc);c.height=Math.round(i.naturalHeight*sc);c.getContext('2d').drawImage(i,0,0,c.width,c.height);
  await Store.cfg('logo',{data:c.toDataURL('image/png')});toast('Logo actualizado');render()}catch(e){toast('No se pudo leer la imagen','bad')}}
 
@@ -548,7 +551,7 @@ document.addEventListener('input',e=>{const el=e.target.closest('[data-f]');if(!
  if(g==='calc'){calcRes();return}
  if(g==='exp')return;
  clearTimeout(toastT);toastT=setTimeout(()=>{const pos=el.selectionStart;render();const n=document.querySelector(`[data-f="${el.dataset.f}"]`);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}},el.tagName==='SELECT'||el.type==='month'?0:220)});
-document.addEventListener('change',e=>{if(e.target.id==='logoin'&&e.target.files[0])setLogo(e.target.files[0]);if(e.target.id==='restore'&&e.target.files[0])restore(e.target.files[0])});
+document.addEventListener('change',e=>{if(e.target.id==='logoin'&&e.target.files[0])setLogo(e.target.files[0]);if(e.target.id==='fotoin'&&e.target.files[0])setFoto(e.target.files[0]);if(e.target.id==='restore'&&e.target.files[0])restore(e.target.files[0])});
 document.addEventListener('submit',e=>{if(e.target.id==='lform'){e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const er=$('#lerr');er.hidden=true;const b=e.target.querySelector('[type=submit]');b.disabled=true;b.textContent='Ingresando…';Store.fu.signInWithEmailAndPassword(Store.auth,d.email.trim(),d.pass).catch(x=>{b.disabled=false;b.textContent='Ingresar';er.hidden=false;er.textContent=/network/.test(x&&x.code)?'Sin conexión. Revisa tu señal e intenta de nuevo.':'Correo o contraseña incorrectos.'});return}
  if(e.target.id==='pform'){e.preventDefault();const d=Object.fromEntries(new FormData(e.target));Store.cfg('perfil',{...S.perfil,...d,merma:num(d.merma)||0,vel:num(d.vel)||1});toast('Perfil guardado');render()}else e.preventDefault()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#modal').hidden)closeModal();else if(!$('#vsheet').hidden)$('#vsheet').hidden=true}if(e.key==='Enter'&&e.target.id==='vtext'&&!e.shiftKey){e.preventDefault();runCmd(e.target.value)}});
@@ -611,6 +614,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'pdf-mes':pdfMes();break;
  case 'xlsx':xlsx();break;
  case 'backup':backup();break;
+ case 'foto-del':{const q={...S.perfil};delete q.foto;Store.cfg('perfil',q).then(()=>{toast('Foto quitada');render()});break}
  case 'logo-reset':Store.cfg('logo',{data:''}).then(()=>{toast('Logo genérico restablecido');render()});break;
  }});
 const _r=render;
