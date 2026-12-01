@@ -700,6 +700,8 @@ const obs=new MutationObserver(()=>{if(cur==='calculadora')calcRes()});obs.obser
 if(cur==='calculadora')calcRes();
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();INSTALL=e;$('#instb').innerHTML=ic('down');$('#instb').hidden=matchMedia('(display-mode: standalone)').matches;if(cur==='perfil')render()});
 window.addEventListener('appinstalled',()=>{INSTALL=null;$('#instb').hidden=true;toast('Minilab Stock quedó instalada')});
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:'){const had=!!navigator.serviceWorker.controller;let shown=false;
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||shown)return;shown=true;const d=document.createElement('div');d.className='snack';d.innerHTML='<span>Hay una versión nueva de Minilab Stock.</span><button>Actualizar</button>';d.querySelector('button').onclick=()=>location.reload();document.body.appendChild(d)});
+ navigator.serviceWorker.register('sw.js').catch(()=>{})}
 Store.init();
 }
