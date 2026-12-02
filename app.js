@@ -256,9 +256,9 @@ stock(){
 insumos(){
  const f=F.ins;const list=insums().filter(x=>!f.q||norm(x.nombre+' '+x.tipo+' '+(x.marca||'')+' '+x.proveedor).includes(norm(f.q)));
  const val=S.insumos.reduce((s,x)=>s+Math.max(0,Number(x.cantidad||0))*Number(x.costo||0),0);
- return`<div class="vh"><div><h1>Insumos y materias primas</h1><p>Polvos deshidratados, suplementos y material. Valor a costo: ${clp(val)}</p></div><div class="row"><button class="btn" data-act="ins-new">${ic('plus')} Insumo</button></div></div>
+ return`<div class="vh"><div><h1>Insumos y materias primas</h1><p>Polvos deshidratados, suplementos y material. Valor a costo: ${clp(val)}</p></div><div class="row"><button class="btn ghost" data-act="ins-scan">${ic('plus')} Escanear etiqueta</button><button class="btn" data-act="ins-new">${ic('plus')} Insumo</button></div></div>
  <div style="margin-bottom:16px">${sbox('ins.q',f.q,'Buscar insumo')}</div>
- <section class="card">${list.length?`<table class="stack"><thead><tr><th>Insumo</th><th>Tipo</th><th class="n">Stock</th><th class="n">Mínimo</th><th>Estado</th><th class="n">Costo unit.</th><th>Vence</th><th>Acciones</th></tr></thead><tbody>${list.map(x=>{const q=Number(x.cantidad||0),[c,t]=estado(q,x.minimo),d=daysTo(x.vence);return`<tr><td><b>${esc(x.nombre)}</b>${x.marca?`<div class="small"><span class="chip">${esc(x.marca)}</span></div>`:''}${Number(x.contenido)>0?`<div class="small muted">${esc(x.envase||'Envase')} de ${nf(x.contenido)} ${esc(x.unidad)}</div>`:''}${x.proveedor?`<div class="small muted">${esc(x.proveedor)}</div>`:''}</td><td>${esc(x.tipo)}</td><td class="n"><b>${nfx(q,2)}</b> ${esc(x.unidad)}${Number(x.contenido)>0?`<div class="small muted">≈ ${nfx(q/Number(x.contenido),1)} ${esc((x.envase||'envase').toLowerCase())}${Math.abs(q/Number(x.contenido)-1)<.05?'':'s'}</div>`:''}</td><td class="n">${nfx(Number(x.minimo||0),2)} ${esc(x.unidad)}</td><td><span class="chip ${c}">${t==='Disponible'?'OK':t}</span></td><td class="n">${clp(Number(x.costo||0))}/${esc(x.unidad)}</td><td>${fdate(x.vence)}${d<0?' <span class="chip bad">Vencido</span>':d<=30?' <span class="chip warn">Pronto</span>':''}</td><td><div class="row"><button class="btn sm" data-act="ins-in" data-id="${esc(x.id)}">${ic('plus')} Ingreso</button><button class="icb" data-act="ins-adj" data-id="${esc(x.id)}" title="Ajustar" aria-label="Ajustar">${ic('adj')}</button><button class="icb" data-act="ins-edit" data-id="${esc(x.id)}" title="Editar" aria-label="Editar">${ic('edit')}</button></div></td></tr>`}).join('')}</tbody></table>`:`<div class="empty"><h2>Sin insumos</h2><p>Registra tus medios deshidratados (en gramos), suplementos (en mL) y material como placas o tubos (en unidades).</p><button class="btn" data-act="ins-new">Agregar insumo</button></div>`}</section>`},
+ <section class="card">${list.length?`<table class="stack"><thead><tr><th>Insumo</th><th>Tipo</th><th class="n">Stock</th><th class="n">Mínimo</th><th>Estado</th><th class="n">Costo unit.</th><th>Vence</th><th>Acciones</th></tr></thead><tbody>${list.map(x=>{const q=Number(x.cantidad||0),[c,t]=estado(q,x.minimo),d=daysTo(x.vence);return`<tr><td><b>${esc(x.nombre)}</b>${x.marca?`<div class="small"><span class="chip">${esc(x.marca)}</span></div>`:''}${Number(x.contenido)>0?`<div class="small muted">${esc(x.envase||'Envase')} de ${nf(x.contenido)} ${esc(x.unidad)}${x.apertura?` · abierto el ${fdate(x.apertura)}`:''}</div>`:''}${x.proveedor?`<div class="small muted">${esc(x.proveedor)}</div>`:''}</td><td>${esc(x.tipo)}</td><td class="n"><b>${nfx(q,2)}</b> ${esc(x.unidad)}${Number(x.contenido)>0?`<div class="small muted">≈ ${nfx(q/Number(x.contenido),1)} ${esc((x.envase||'envase').toLowerCase())}${Math.abs(q/Number(x.contenido)-1)<.05?'':'s'}</div>`:''}</td><td class="n">${nfx(Number(x.minimo||0),2)} ${esc(x.unidad)}</td><td><span class="chip ${c}">${t==='Disponible'?'OK':t}</span></td><td class="n">${clp(Number(x.costo||0))}/${esc(x.unidad)}</td><td>${fdate(x.vence)}${d<0?' <span class="chip bad">Vencido</span>':d<=30?' <span class="chip warn">Pronto</span>':''}</td><td><div class="row"><button class="btn sm" data-act="ins-in" data-id="${esc(x.id)}">${ic('plus')} Ingreso</button><button class="icb" data-act="ins-adj" data-id="${esc(x.id)}" title="Ajustar" aria-label="Ajustar">${ic('adj')}</button><button class="icb" data-act="ins-edit" data-id="${esc(x.id)}" title="Editar" aria-label="Editar">${ic('edit')}</button></div></td></tr>`}).join('')}</tbody></table>`:`<div class="empty"><h2>Sin insumos</h2><p>Registra tus medios deshidratados (en gramos), suplementos (en mL) y material como placas o tubos (en unidades).</p><button class="btn" data-act="ins-new">Agregar insumo</button></div>`}</section>`},
 elaborar(){
  const f=F.elab;const p=P(f.pid);
  return`<div class="vh"><div><h1>Elaborar</h1><p>Calcula exactamente cuánto pesar, registra el lote y descuenta los insumos.</p></div></div>
@@ -544,6 +544,71 @@ function runCmd(raw){const res=$('#vres');const t=norm(raw);if(!t)return;
  say('No entendí la orden. Prueba con uno de los ejemplos de abajo.','No entendí. Prueba con uno de los ejemplos.')}
 
 /* ========== exportación ========== */
+/* ---- Escanear etiqueta (lector OCR en el teléfono, gratis) ---- */
+let SCX=null;
+const BR_RX=[[/cond[ae]l[ao]b|laboratorios? conda|conda s\.?a/i,'Laboratorios Condalab'],[/merck|millipore|supelco/i,'Merck'],[/becton|\bBD\b|difco|\bBBL\b/i,'BD (Becton Dickinson)'],[/oxoid/i,'Oxoid'],[/britania/i,'Britania'],[/liofilchem/i,'Liofilchem'],[/himedia/i,'HiMedia'],[/biokar/i,'Biokar'],[/neogen/i,'Neogen'],[/sigma[- ]?aldrich|\bsigma\b/i,'Sigma-Aldrich'],[/scharlau/i,'Scharlau'],[/biolife/i,'Biolife']];
+function isoD(y,mo,d){if(mo<1||mo>12||y<2000||y>2100)return'';const last=new Date(y,mo,0).getDate();if(!d)d=last;if(d<1||d>last)return'';return`${y}-${String(mo).padStart(2,'0')}-${String(d).padStart(2,'0')}`}
+function scanDate(s){let m=s.match(/(20\d{2})\s*[\/\-.]\s*(\d{1,2})(?:\s*[\/\-.]\s*(\d{1,2}))?/);if(m)return isoD(+m[1],+m[2],m[3]?+m[3]:0);
+ m=s.match(/(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(20\d{2}|\d{2})\b/);if(m){let y=+m[3];if(y<100)y+=2000;return isoD(y,+m[2],+m[1])}
+ m=s.match(/(\d{1,2})\s*[\/\-.]\s*(20\d{2})/);if(m)return isoD(+m[2],+m[1],0);
+ m=s.match(/\b(ene|jan|feb|mar|abr|apr|may|jun|jul|ago|aug|sep|oct|nov|dic|dec)[a-z]*\.?\s*[-\/ ]?\s*(20\d{2})/i);if(m){const k=['ene|jan','feb','mar','abr|apr','may','jun','jul','ago|aug','sep','oct','nov','dic|dec'].findIndex(x=>new RegExp('^('+x+')','i').test(m[1]));if(k>=0)return isoD(+m[2],k+1,0)}
+ return''}
+function parseLabel(raw){const flat=raw.replace(/[|]/g,' ').replace(/[ \t]+/g,' ').split(/\n/).map(s=>s.trim()).filter(Boolean);const txt=flat.join(' ');
+ const r={nombre:'',marca:'',contenido:'',unidad:'g',lote:'',vence:''};
+ for(const[rx,n]of BR_RX)if(rx.test(txt)){r.marca=n;break}
+ for(const m of txt.matchAll(/\b(?:batch|lote|lot|charge)\b\s*(?:number|num\.?|no\.?|nº|n°|#)?\s*[:.\-]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/gi))if(/\d/.test(m[1])){r.lote=m[1].toUpperCase();break}
+ for(const k of txt.matchAll(/re-?te?st|re[vt]es[ty]|expir\w*|\bexp\b\.?|vence|vencimiento|caduc\w*|use by|best before|\bbbd\b/gi)){const d=scanDate(txt.slice(k.index,k.index+60));if(d){r.vence=d;break}}
+ if(!r.vence){const ds=[...txt.matchAll(/20\d{2}\s*[\/\-.]\s*\d{1,2}(?:\s*[\/\-.]\s*\d{1,2})?/g)].map(m=>scanDate(m[0])).filter(d=>d>=today()).sort();if(ds.length)r.vence=ds[ds.length-1]}
+ let best=0;for(const m of txt.matchAll(/(\d+(?:[.,]\d+)?)\s*(kg|gr|g|ml|l)\b(?!\s*\/)/gi)){let v=num(m[1]);const u=m[2].toLowerCase();if(!(v>0))continue;if(u==='kg'||u==='l')v*=1000;if(v>best){best=v;r.unidad=(u==='ml'||u==='l')?'mL':'g'}}
+ if(!best){const m=txt.match(/\b(\d{2,4})\s?[g9]\b/);if(m)best=+m[1]}
+ if(best)r.contenido=String(R(best,3));
+ const KW=/agar|broth|caldo|peptone|peptona|agua|water|medium|medio|tryptic|trypti|soy|mueller|hinton|macconkey|sabouraud|columbia|brain|heart|infusion|\bbhi\b|lactose|lauryl|tetrathionate|selenite|\bxld\b|cetrimide|baird|chromogenic|nutrient|dextrose|glucose|bile|esculin|brilliant|bismuth|\bsalmonella\b|\bshigella\b/i,BAD=/@|www|\.com|\btel\b|\bT\. ?\+|c\/|calle|madrid|batch|\blote\b|\bcat\b|retest|expir|\bS\.?A\b|laborator|made in|storage|\buse\b|\bfor\b|\d{5,}/i;
+ let bs=0;for(const l of flat){if(l.length<5||l.length>70||BAD.test(l))continue;const sc=(l.match(new RegExp(KW.source,'gi'))||[]).length;if(!sc)continue;const s=sc*2+(/\(/.test(l)?1:0)+(/^[A-Z]/.test(l)?1:0);if(s>bs){bs=s;r.nombre=l.replace(/[^\w()\-\/ áéíóúñÁÉÍÓÚÑ.,]/g,'').trim()}}
+ return r}
+async function prepImg(file){const url=URL.createObjectURL(file);try{const im=await imgLoad(url),W=im.naturalWidth,H=im.naturalHeight,k=Math.min(1,2200/Math.max(W,H)),w=Math.round(W*k),h=Math.round(H*k);
+ const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,w,h);
+ const t=document.createElement('canvas'),tk=Math.min(1,360/Math.max(W,H));t.width=Math.max(1,Math.round(W*tk));t.height=Math.max(1,Math.round(H*tk));t.getContext('2d').drawImage(im,0,0,t.width,t.height);
+ return{canvas:c,thumb:t.toDataURL('image/jpeg',.7)}}finally{URL.revokeObjectURL(url)}}
+function openScan(){modal('Escanear etiqueta',`<p>Saca una foto a la etiqueta del frasco (con buena luz y de frente). Yo leo el nombre, la marca, el lote, el vencimiento y los gramos, y tú revisas y completas lo que falte.</p>
+ <div class="row" style="gap:10px;margin-top:6px"><label class="btn" style="cursor:pointer;flex:1;justify-content:center">${ic('plus')} Sacar foto<input id="scancam" type="file" accept="image/*" capture="environment" hidden></label><label class="btn ghost" style="cursor:pointer;flex:1;justify-content:center">Elegir de la galería<input id="scangal" type="file" accept="image/*" hidden></label></div>
+ <p class="small muted" style="margin-top:12px">La lectura se hace dentro de tu teléfono: la foto no se envía a ningún lado. La primera vez descarga el lector (unos 7 MB) y después funciona más rápido.</p>`,`<button class="btn ghost" data-act="mclose">Cancelar</button><button class="btn ghost" data-act="scan-manual">Llenar a mano</button>`)}
+async function runScan(file){const X=SCX={cancel:false,w:null};let raw='',img=null;
+ const st=t=>{const e=$('#scp');if(e)e.textContent=t},bar=f=>{const e=$('#scb');if(e)e.style.width=Math.max(4,Math.round(f*100))+'%'};
+ modal('Leyendo etiqueta…',`<p id="scp">Preparando la foto…</p><div style="height:8px;border-radius:99px;background:var(--soft);overflow:hidden"><i id="scb" style="display:block;height:100%;width:4%;background:var(--teal);transition:width .3s"></i></div><p class="small muted" style="margin-top:12px">Esto puede tardar unos segundos. Después podrás corregir todo.</p>`,`<button class="btn ghost" data-act="scan-cancel">Cancelar</button>`);
+ try{img=await prepImg(file);if(X.cancel)return;st('Cargando el lector (solo la primera vez)…');bar(.1);await load('ocr/tesseract.min.js');if(X.cancel)return;
+  const abs=p=>new URL(p,location.href).href;
+  X.w=await Tesseract.createWorker('eng',1,{workerPath:abs('ocr/worker.min.js'),corePath:abs('ocr/core/'),langPath:abs('ocr/lang'),gzip:true,logger:m=>{if(X.cancel)return;if(m.status==='recognizing text'){st('Leyendo la etiqueta… '+Math.round(m.progress*100)+'%');bar(.3+m.progress*.7)}else{st('Preparando el lector…');bar(.2)}}});
+  if(X.cancel)return;const r=await X.w.recognize(img.canvas);raw=(r.data&&r.data.text)||''}
+ catch(e){console.warn('OCR',e);if(!X.cancel)toast('No pude leer la etiqueta. Llena los datos a mano.','bad')}
+ finally{try{X.w&&await X.w.terminate()}catch{}}
+ if(X.cancel)return;openScanForm(raw?parseLabel(raw):{},raw,img&&img.thumb)}
+function simName(a,b){const t=s=>new Set(String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/[^a-z0-9]+/).filter(w=>w.length>=3&&!['agar','base','polvo'].includes(w)));const A=t(a),B=t(b);if(!A.size||!B.size)return 0;let n=0;A.forEach(w=>B.has(w)&&n++);return n/Math.min(A.size,B.size)}
+function openScanForm(p,raw,thumb){p=p||{};const ex=S.insumos.map(x=>[x,simName(p.nombre,x.nombre)]).sort((a,b)=>b[1]-a[1])[0],pre=ex&&ex[1]>=.6?ex[0].id:'';
+ const got=['nombre','marca','contenido','lote','vence'].filter(k=>p[k]).length;
+ modal('Revisa la etiqueta',`<form id="scf">${thumb?`<img src="${thumb}" alt="Etiqueta" style="max-height:120px;border-radius:10px;display:block;margin:0 auto 10px">`:''}
+ <p class="small muted">${raw?`Leí ${got} de 5 datos. Revísalos: el lector puede equivocarse con letras o números parecidos.`:'No pude leer datos de la foto. Llénalos a mano.'}</p><div class="fgrid">
+ ${fld('Guardar en',`<select name="destino"><option value="">➕ Insumo nuevo</option>${S.insumos.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(x=>opt(x.id,'Sumar a: '+iname(x),pre)).join('')}</select>`,'full')}
+ ${fld('Nombre',`<input name="nombre" value="${esc(p.nombre||'')}" placeholder="Agar Mueller Hinton (polvo)">`)}
+ ${fld('Marca',`<input name="marca" list="dl-marcas" autocomplete="off" value="${esc(p.marca||'')}"><datalist id="dl-marcas">${marcas().map(m=>`<option value="${esc(m)}">`).join('')}</datalist>`)}
+ ${fld('Tipo',`<select name="tipo">${['Medio deshidratado','Suplemento','Reactivo','Material','Otro'].map(c=>opt(c,c,'Medio deshidratado')).join('')}</select>`)}
+ ${fld('Unidad',`<select name="unidad">${opt('g','gramos (g)',p.unidad||'g')}${opt('mL','mililitros (mL)',p.unidad||'g')}${opt('unid','unidades',p.unidad||'g')}</select>`)}
+ ${fld('Presentación (envase)',`<input name="envase" list="dl-env" autocomplete="off" value="Frasco"><datalist id="dl-env">${['Frasco','Bolsa','Caja','Botella','Sobre','Pack'].map(v=>`<option value="${v}">`).join('')}</datalist>`)}
+ ${fld('Contenido de cada envase',`<input name="contenido" inputmode="decimal" value="${esc(p.contenido||'')}" placeholder="Ej: 500">`)}
+ ${fld('Lote',`<input name="lote" value="${esc(p.lote||'')}">`)}${fld('Vencimiento',`<input type="date" name="vence" value="${esc(p.vence||'')}">`)}
+ ${fld('Envases cerrados que tengo',`<input name="cerrados" inputmode="decimal" placeholder="Ej: 2">`)}
+ ${fld('Cantidad del envase abierto (opcional)',`<input name="abierto" inputmode="decimal" placeholder="Ej: 350">`)}
+ ${fld('Fecha de apertura (opcional)',`<input type="date" name="apertura">`)}</div>
+ <p class="small muted">Total que se suma al stock = cerrados × contenido + lo que queda en el envase abierto. Si eliges un insumo existente, solo se completan sus datos vacíos.</p>
+ ${raw?`<details style="margin-top:8px"><summary class="small muted">Ver texto leído</summary><pre class="small" style="white-space:pre-wrap">${esc(raw)}</pre></details>`:''}</form>`,
+ `<button class="btn ghost" data-act="mclose">Cancelar</button><button class="btn" data-act="scan-save">Guardar</button>`)}
+async function scanSave(){const d=Object.fromEntries(new FormData($('#scf'))),cont=num(d.contenido),cer=num(d.cerrados)||0,ab=num(d.abierto)||0,ex=d.destino?I(d.destino):null;
+ if(!ex&&!String(d.nombre||'').trim()){toast('Falta el nombre del insumo','bad');return}
+ if(cer<0||ab<0){toast('Las cantidades no pueden ser negativas','bad');return}
+ const q=R((cont>0?cer*cont:cer)+ab,3),b=ex||{id:uid(),nombre:d.nombre.trim(),tipo:d.tipo,unidad:d.unidad,cantidad:0,minimo:'',costo:'',proveedor:''};
+ const o={...b,marca:b.marca||d.marca||'',envase:b.envase||d.envase||'',contenido:Number(b.contenido)>0?b.contenido:(cont>0?cont:''),lote:d.lote||b.lote||'',vence:d.vence||b.vence||'',apertura:d.apertura||b.apertura||'',cantidad:R(Number(b.cantidad||0)+q,3)};
+ closeModal();await Store.put('insumos',o);
+ if(q>0)await Store.put('movs',{id:uid(),tipo:'compra',fecha:today()+'T'+nowTime(),insumoId:o.id,insumo:o.nombre,unidad:o.unidad,cantidad:q,delta:q,monto:0,detalle:['Escaneo de etiqueta',cer>0&&`${nf(cer)} ${(d.envase||'envase').toLowerCase()}${cer===1?'':'s'} cerrado${cer===1?'':'s'}`,ab>0&&`${nf(ab)} ${o.unidad} abierto`,d.lote&&'lote '+d.lote].filter(Boolean).join(' · '),usuario:S.perfil.nombre});
+ toast(ex?'Insumo actualizado':'Insumo creado');render()}
 const libs={};function load(src){if(!libs[src])libs[src]=new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{delete libs[src];ko(new Error('No se pudo cargar '+src))};document.head.appendChild(s)});return libs[src]}
 const JSPDF='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',AUTOT='https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',XLSXJS='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
 async function pdfLibs(){await load(JSPDF);await load(AUTOT)}
@@ -615,7 +680,7 @@ document.addEventListener('input',e=>{const el=e.target.closest('[data-f]');if(!
  if(g==='calc'){calcRes();return}
  if(g==='exp')return;
  clearTimeout(toastT);toastT=setTimeout(()=>{const pos=el.selectionStart;render();const n=document.querySelector(`[data-f="${el.dataset.f}"]`);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}},el.tagName==='SELECT'||el.type==='month'?0:220)});
-document.addEventListener('change',e=>{if(e.target.id==='logoin'&&e.target.files[0])setLogo(e.target.files[0]);if(e.target.id==='fotoin'&&e.target.files[0])setFoto(e.target.files[0]);if(e.target.id==='restore'&&e.target.files[0])restore(e.target.files[0])});
+document.addEventListener('change',e=>{if(e.target.id==='logoin'&&e.target.files[0])setLogo(e.target.files[0]);if(e.target.id==='fotoin'&&e.target.files[0])setFoto(e.target.files[0]);if((e.target.id==='scancam'||e.target.id==='scangal')&&e.target.files[0])runScan(e.target.files[0]);if(e.target.id==='restore'&&e.target.files[0])restore(e.target.files[0])});
 document.addEventListener('submit',e=>{if(e.target.id==='lform'){e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const er=$('#lerr');er.hidden=true;const b=e.target.querySelector('[type=submit]');b.disabled=true;b.textContent='Ingresando…';Store.fu.signInWithEmailAndPassword(Store.auth,d.email.trim(),d.pass).catch(x=>{b.disabled=false;b.textContent='Ingresar';er.hidden=false;er.textContent=/network/.test(x&&x.code)?'Sin conexión. Revisa tu señal e intenta de nuevo.':'Correo o contraseña incorrectos.'});return}
  if(e.target.id==='pform'){e.preventDefault();const d=Object.fromEntries(new FormData(e.target));Store.cfg('perfil',{...S.perfil,...d,merma:num(d.merma)||0,vel:num(d.vel)||1});toast('Perfil guardado');render()}else e.preventDefault()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#modal').hidden)closeModal();else if(!$('#vsheet').hidden)$('#vsheet').hidden=true}if(e.key==='Enter'&&e.target.id==='vtext'&&!e.shiftKey){e.preventDefault();runCmd(e.target.value)}});
@@ -658,6 +723,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'rec-add':$('#recRows').insertAdjacentHTML('beforeend',recRow());break;
  case 'rec-del':b.closest('.rec').remove();break;
  case 'ins-new':openIns();break;
+ case 'ins-scan':openScan();break;
+ case 'scan-manual':openScanForm({},'',null);break;
+ case 'scan-save':scanSave();break;
+ case 'scan-cancel':if(SCX){SCX.cancel=true;try{SCX.w&&SCX.w.terminate()}catch{}}closeModal();break;
  case 'ins-edit':openIns(id);break;
  case 'ins-save':saveIns(id);break;
  case 'ins-del':{const x=I(id);const used=S.productos.filter(p=>(p.receta||[]).some(r=>r.insumoId===id)).map(p=>p.nombre);closeModal();confirmBox('Eliminar insumo',`<p>Se eliminará <b>${esc(x.nombre)}</b>.${used.length?` Está en la receta de: ${esc(used.join(', '))}.`:''}</p>`,'Eliminar',async()=>{await Store.del('insumos',id);toast('Insumo eliminado');render()});break}
