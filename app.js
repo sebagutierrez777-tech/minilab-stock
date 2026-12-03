@@ -556,7 +556,7 @@ function scanDate(s){let m=s.match(/(20\d{2})\s*[\/\-.]\s*(\d{1,2})(?:\s*[\/\-.]
 function parseLabel(raw){const flat=raw.replace(/[|]/g,' ').replace(/[ \t]+/g,' ').split(/\n/).map(s=>s.trim()).filter(Boolean);const txt=flat.join(' ');
  const r={nombre:'',marca:'',contenido:'',unidad:'g',lote:'',vence:''};
  for(const[rx,n]of BR_RX)if(rx.test(txt)){r.marca=n;break}
- for(const m of txt.matchAll(/\b(?:batch|lote|lot|charge)\b\s*(?:number|num\.?|no\.?|nº|n°|#)?\s*[:.\-]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/gi))if(/\d/.test(m[1])){r.lote=m[1].toUpperCase();break}
+ for(const m of txt.matchAll(/\b(?:batch|l[o0]te?|charge)(?![a-z])\s*(?:number|num\.?|no\.?|nº|n°|n\.º|#)?\s*[:.\-]?\s*([A-Z0-9][A-Z0-9\-\/]{2,})/gi))if(/\d/.test(m[1])){r.lote=m[1].toUpperCase();break}
  for(const k of txt.matchAll(/re-?te?st|re[vt]es[ty]|expir\w*|\bexp\b\.?|vence|vencimiento|caduc\w*|use by|best before|\bbbd\b/gi)){const d=scanDate(txt.slice(k.index,k.index+60));if(d){r.vence=d;break}}
  if(!r.vence){const ds=[...txt.matchAll(/20\d{2}\s*[\/\-.]\s*\d{1,2}(?:\s*[\/\-.]\s*\d{1,2})?/g)].map(m=>scanDate(m[0])).filter(d=>d>=today()).sort();if(ds.length)r.vence=ds[ds.length-1]}
  let best=0;for(const m of txt.matchAll(/(\d+(?:[.,]\d+)?)\s*(kg|gr|g|ml|l)\b(?!\s*\/)/gi)){let v=num(m[1]);const u=m[2].toLowerCase();if(!(v>0))continue;if(u==='kg'||u==='l')v*=1000;if(v>best){best=v;r.unidad=(u==='ml'||u==='l')?'mL':'g'}}
