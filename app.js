@@ -86,7 +86,7 @@ const Store={mode:'cargando',db:null,chains:{},ready:null,_ok:null,
  cfg(id,body){if(this.mode==='cache')return this.ready.then(()=>this.cfg(id,body));if(id==='perfil')S.perfil={...DEFP,...body};if(id==='logo')S.logo=body.data||null;applyLogo();
   if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}this.fs.setDoc(this.fs.doc(this.fsdb,'u',this.user.uid,'cfg',id),body).catch(e=>toast('No se pudo guardar en la nube ('+(e&&e.code||'error')+')','bad'));return Promise.resolve()}
 };
-function setSync(m){const el=$('#sync');el.className='sync'+(m==='ok'?' ok':m==='err'?' err':'');el.querySelector('span').textContent={ok:'Guardado en la nube',local:'Guardado en el teléfono',lento:'Sin señal: sincroniza después',err:'Sin conexión con la nube'}[m]||'Conectando…'}
+let fxOk=false;function setSync(m){if(m==='ok'&&!fxOk){fxOk=true;setTimeout(()=>FX.run($('#main')),220)}const el=$('#sync');el.className='sync'+(m==='ok'?' ok':m==='err'?' err':'');el.querySelector('span').textContent={ok:'Guardado en la nube',local:'Guardado en el teléfono',lento:'Sin señal: sincroniza después',err:'Sin conexión con la nube'}[m]||'Conectando…'}
 const THEMES=[
  {id:'lab',n:'Laboratorio',c:'#0e7c86',l:'#0a5f67',d:'#5cc4cc',s:'#eef7f6',sd:'#16292b'},
  {id:'azul',n:'Azul clínico',c:'#1f6fb5',l:'#164f85',d:'#7fb8ee',s:'#eef4fb',sd:'#15222f'},
@@ -209,10 +209,10 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(pending){const a=doc
 function render(){if(Store.mode==='nube')saveCacheSoon();pending=false;document.body.classList.toggle('nolog',Store.mode==='login');if(Store.mode==='login'){$('#main').innerHTML=loginHTML();return}$('#side').innerHTML=navHTML(false);$('#bnav').innerHTML=navHTML(true);
  const v=VIEWS[cur]||VIEWS.inicio;$('#main').innerHTML=v();after()}
 let routed=false;
-function route(){const h=(location.hash||'').slice(1);const go=(anim)=>{cur=VIEWS[h]?h:'inicio';render();window.scrollTo(0,0);const m=$('#main');m.classList.remove('enter');if(anim){void m.offsetWidth;m.classList.add('enter')}};
+function route(){const h=(location.hash||'').slice(1);const go=(anim)=>{cur=VIEWS[h]?h:'inicio';render();window.scrollTo(0,0);const m=$('#main');m.classList.remove('enter');if(anim){void m.offsetWidth;m.classList.add('enter')}FX.run(m)};
  if(routed&&document.startViewTransition&&!matchMedia('(prefers-reduced-motion:reduce)').matches){try{document.startViewTransition(()=>go(false))}catch(e){go(true)}}else go(true);routed=true}
 window.addEventListener('hashchange',route);
-function after(){const on=document.querySelector('.chips .on');if(on){const c=on.parentElement;c.style.scrollBehavior='auto';c.scrollLeft=on.offsetLeft-(c.clientWidth-on.offsetWidth)/2;c.style.scrollBehavior=''}if(chartRO){chartRO.disconnect();chartRO=null}const box=$('#chart');if(box){chartRO=new ResizeObserver(drawChart);chartRO.observe(box)}}
+function after(){if(FX.want){FX.want=false;FX.run($('#main'))}const on=document.querySelector('.chips .on');if(on){const c=on.parentElement;c.style.scrollBehavior='auto';c.scrollLeft=on.offsetLeft-(c.clientWidth-on.offsetWidth)/2;c.style.scrollBehavior=''}if(chartRO){chartRO.disconnect();chartRO=null}const box=$('#chart');if(box){chartRO=new ResizeObserver(drawChart);chartRO.observe(box)}}
 const opt=(v,l,sel)=>`<option value="${esc(v)}"${String(v)===String(sel)?' selected':''}>${esc(l)}</option>`;
 const fld=(lab,html,cls='')=>`<label class="f ${cls}">${lab}${html}</label>`;
 const inp=(f,val,attrs='')=>`<input data-f="${f}" value="${esc(val)}" ${attrs}>`;
@@ -304,6 +304,8 @@ perfil(){const p=S.perfil;
  
  ${fld('Voz',`<select name="voz">${[['airy','Suave'],['buttery','Cálida'],['glassy','Clara'],['rounded','Redonda']].map(([v,l])=>opt(v,l,p.voz)).join('')}</select>`)}
  ${fld('Velocidad de voz',`<select name="vel">${[['0.85','Pausada'],['1','Normal'],['1.15','Rápida']].map(([v,l])=>opt(v,l,String(p.vel))).join('')}</select>`)}
+ ${fld('Sonido de inicio',`<select name="sonido">${[['si','Activado'],['no','Silenciado']].map(([v,l])=>opt(v,l,p.sonido==='no'?'no':'si')).join('')}</select>`)}
+ ${fld('Vibración al confirmar',`<select name="vibra">${[['si','Activada'],['no','Desactivada']].map(([v,l])=>opt(v,l,p.vibra==='no'?'no':'si')).join('')}</select>`)}
  </div><div class="row" style="margin-top:14px"><button class="btn" type="submit">Guardar perfil</button><button class="btn ghost" type="button" data-act="test-voice">${ic('spk')} Probar voz</button></div></form></section>
  <section class="card"><h2>Logo para informes</h2><p class="muted">Sube el logo de Minilab TNT Osorno (PNG o JPG). Se ajusta automáticamente.</p>
  <div style="display:grid;place-items:center;background:var(--soft);border-radius:14px;padding:18px;margin:12px 0"><img src="${esc(S.logo||DEFLOGO)}" alt="Logo actual" style="max-width:180px;max-height:120px;object-fit:contain"></div>
@@ -671,7 +673,29 @@ async function setLogo(file){try{const url=await new Promise((ok,ko)=>{const r=n
  await Store.cfg('logo',{data:c.toDataURL('image/png')});toast('Logo actualizado');render()}catch(e){toast('No se pudo leer la imagen','bad')}}
 
 /* ========== eventos ========== */
-let toastT;function toast(m,k=''){const d=document.createElement('div');d.className=k;d.textContent=m;$('#toast').appendChild(d);setTimeout(()=>d.remove(),k==='bad'?5200:3200)}
+/* ---- Efectos: sonido de inicio, vibración y movimiento ---- */
+const FX={want:true,played:false,
+ on(k){return S.perfil[k]!=='no'},
+ reduced(){return matchMedia('(prefers-reduced-motion:reduce)').matches},
+ vib(k){if(!this.on('vibra')||!navigator.vibrate)return;try{navigator.vibrate({g:[28],e:[30,70,30],d:[25,60,40,60,70],x:[220]}[k]||[28])}catch(e){}},
+ drop(c){const t=c.currentTime+.03,m=c.createGain();m.gain.value=.44;const d=c.createDelay(.5);d.delayTime.value=.17;const f=c.createGain();f.gain.value=.32;const w=c.createGain();w.gain.value=.45;m.connect(c.destination);m.connect(d);d.connect(f);f.connect(d);d.connect(w);w.connect(c.destination);
+  [[1,.5],[.7,.22]].forEach((v,i)=>{const s=t+i*.32,o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.setValueAtTime(820*v[0],s);o.frequency.exponentialRampToValueAtTime(280*v[0],s+.13);g.gain.setValueAtTime(.0001,s);g.gain.exponentialRampToValueAtTime(v[1],s+.012);g.gain.exponentialRampToValueAtTime(.0001,s+.28);o.connect(g);g.connect(m);o.start(s);o.stop(s+.32)});
+  setTimeout(()=>{try{c.close()}catch(e){}},2600)},
+ start(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
+  const go=c=>{this.played=true;if(this.on('sonido'))this.drop(c);else try{c.close()}catch(e){}};
+  setTimeout(()=>{if(this.played)return;try{const c=new AC();if(c.state==='running')go(c);else c.close()}catch(e){}},350);
+  const un=()=>{removeEventListener('pointerdown',un,true);removeEventListener('keydown',un,true);if(this.played)return;try{const c=new AC();c.resume().then(()=>go(c)).catch(()=>{})}catch(e){}};
+  addEventListener('pointerdown',un,true);addEventListener('keydown',un,true)},
+ run(m){m=m||$('#main');if(!m||this.reduced())return;
+  m.querySelectorAll('.kpi b').forEach(b=>{const t=b.textContent.trim();if(!/^\d[\d.]*$/.test(t))return;const T=parseInt(t.replace(/\./g,''),10);if(!(T>0)||T>1e9)return;const t0=performance.now();(function f(n){const p=Math.min(1,(n-t0)/950),e=1-Math.pow(1-p,3);b.textContent=p<1?nf(Math.round(T*e)):t;if(p<1)requestAnimationFrame(f)})(t0)});
+  m.querySelectorAll('.meter i').forEach(i=>{const w=i.style.width;i.style.transition='none';i.style.width='0';void i.offsetWidth;i.style.transition='';i.style.width=w});
+  [...m.querySelectorAll('tbody tr')].slice(0,14).forEach((r,k)=>{try{r.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:420,delay:80+k*45,easing:'cubic-bezier(.22,.7,.2,1)',fill:'backwards'})}catch(e){}})},
+ ripple(e){const b=e.target.closest&&e.target.closest('.btn,.chips button,.seg button');if(!b||b.disabled||this.reduced())return;const r=b.getBoundingClientRect(),d=Math.max(r.width,r.height)*1.4,s=document.createElement('span');s.className='rip';s.style.cssText=`width:${d}px;height:${d}px;left:${e.clientX-r.left-d/2}px;top:${e.clientY-r.top-d/2}px`;b.appendChild(s);setTimeout(()=>s.remove(),650)},
+ splash(){const el=$('#splash');if(!el)return;let seen=false;try{seen=sessionStorage.getItem('minilab.sp')==='1';sessionStorage.setItem('minilab.sp','1')}catch(e){}
+  if(seen){el.remove();return}el.classList.add('go');setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),500)},Math.max(300,1150-performance.now()))}
+};
+document.addEventListener('pointerdown',e=>FX.ripple(e),true);
+let toastT;function toast(m,k=''){const d=document.createElement('div');d.className=k;if(k==='bad'){d.textContent=m;FX.vib('x')}else{d.innerHTML='<svg class="tck" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg><span></span>';d.lastChild.textContent=m;FX.vib(/despach|salida/i.test(m)?'d':/lote .*registrado|elabor/i.test(m)?'e':'g')}$('#toast').appendChild(d);setTimeout(()=>d.remove(),k==='bad'?5200:3200)}
 document.addEventListener('input',e=>{const el=e.target.closest('[data-f]');if(!el)return;const[g,k]=el.dataset.f.split('.');F[g][k]=el.value;
  if(g==='elab'){if(k==='pid'){const p=P(el.value);F.elab.vol=p?String(p.volUnidad||''):'';F.elab.merma=F.elab.merma||String(S.perfil.merma??5);F.elab.lote='';F.elab.vence='';render();return}
   if(k==='fecha'){F.elab.lote='';F.elab.vence='';const p=P(F.elab.pid);if(p){const a=document.querySelector('[data-f="elab.lote"]'),b=document.querySelector('[data-f="elab.vence"]');if(a)a.value=codLote(p,F.elab.fecha);if(b)b.value=addMonths(F.elab.fecha||today(),vidaMes(p))}}
@@ -772,5 +796,6 @@ window.addEventListener('appinstalled',()=>{INSTALL=null;$('#instb').hidden=true
 if('serviceWorker' in navigator&&location.protocol==='https:'){const had=!!navigator.serviceWorker.controller;let shown=false;
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||shown)return;shown=true;const d=document.createElement('div');d.className='snack';d.innerHTML='<span>Hay una versión nueva de Minilab Stock.</span><button>Actualizar</button>';d.querySelector('button').onclick=()=>location.reload();document.body.appendChild(d)});
  navigator.serviceWorker.register('sw.js').catch(()=>{})}
+FX.start();FX.splash();
 Store.init();
 }

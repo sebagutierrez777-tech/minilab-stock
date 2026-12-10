@@ -1,5 +1,5 @@
 // Minilab Stock: funciona sin internet y se actualiza sola cuando hay conexión.
-const V = 'minilab-v16';
+const V = 'minilab-v17';
 const FONTS = ['outfit','inter','nunito','quicksand','playfair-display','lora'].map(f => `./fonts/${f}-latin-wght-normal.woff2`)
   .concat([400, 500, 600].map(w => `./fonts/poppins-latin-${w}-normal.woff2`));
 const SHELL = ['./', './index.html', './app.js', './firebase-config.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', ...FONTS];
