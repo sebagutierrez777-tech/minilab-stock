@@ -248,13 +248,21 @@ body{transition:background-color .35s ease,color .35s ease}
 .ni .nt em{font-style:normal;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;flex:none}
 .ni.bad .nt em{background:rgba(229,72,77,.16);color:var(--bad)}.ni.warn .nt em{background:rgba(214,136,43,.2);color:#b56d12}
 .ni.rd{opacity:.55}
+
+.lgw{position:relative;display:block;width:44px;height:44px;flex:none;font-style:normal}
+.lgw .rg{position:absolute;inset:-5px;border-radius:17px;border:2.5px solid transparent;border-top-color:#fff;border-right-color:rgba(255,255,255,.35);opacity:0;transition:opacity .35s;pointer-events:none}
+.lgw.sync .rg,.lgw.pulse .rg{opacity:1;animation:lgspin 1s linear infinite}
+@keyframes lgspin{to{transform:rotate(360deg)}}
+.lgw .okd{position:absolute;right:-4px;bottom:-4px;width:17px;height:17px;border-radius:50%;background:#2e8b57;border:2px solid var(--teal);transform:scale(0);transition:transform .4s cubic-bezier(.2,1.6,.4,1),background .3s;pointer-events:none}
+.lgw.done .okd{transform:scale(1)}.lgw.done.pulse .okd,.lgw.sync .okd{transform:scale(0)}
+.lgw.err .okd{transform:scale(1);background:#e5484d}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <div id="splash" aria-hidden="true"><div class="sp-logo"><img src="icons/icon-192.png" alt=""></div><b>Minilab Stock</b><span>Minilab TNT Osorno</span></div>
 <header class="top"><div class="top-in">
- <a class="brand" href="#inicio"><img id="hlogo" alt="Logo Minilab TNT Osorno"><div><b>Minilab Stock</b><span id="hsub">Minilab TNT Osorno</span></div></a>
+ <a class="brand" href="#inicio"><i class="lgw"><i class="rg"></i><img id="hlogo" alt="Logo Minilab TNT Osorno"><i class="okd"></i></i><div><b>Minilab Stock</b><span id="hsub">Minilab TNT Osorno</span></div></a>
  <div class="sync" id="sync"><i></i><span>Conectando…</span></div>
  <button class="hbtn" id="instb" data-act="install" title="Instalar app" aria-label="Instalar app" hidden></button>
  <button class="hbtn" id="spk" data-act="stop-voice" title="Detener audio" aria-label="Detener audio" hidden></button>

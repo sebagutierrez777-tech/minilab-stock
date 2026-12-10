@@ -81,14 +81,16 @@ const Store={mode:'cargando',db:null,chains:{},ready:null,_ok:null,
  loadLocal(){try{const j=JSON.parse(localStorage.getItem(LKEY)||'null');if(j){COLS.forEach(c=>S[c]=Array.isArray(j[c])?j[c]:[]);S.perfil={...DEFP,...(j.perfil||{})};S.logo=j.logo||null}}catch(e){}applyLogo()},
  saveLocal(){try{localStorage.setItem(LKEY,JSON.stringify({productos:S.productos,insumos:S.insumos,lotes:S.lotes,movs:S.movs,perfil:S.perfil,logo:S.logo}))}catch(e){toast('No se pudo guardar en este navegador','bad')}},
  q(key,fn){const p=(this.chains[key]||Promise.resolve()).then(fn).catch(e=>{toast(e&&e.code==='quota_exceeded'?'La base de datos está llena: exporta y elimina registros antiguos.':'No se pudo guardar ('+(e&&e.code||'error')+')','bad')});this.chains[key]=p;return p},
- put(col,obj){if(this.mode==='cache')return this.ready.then(()=>this.put(col,obj));const o=JSON.parse(JSON.stringify(obj));const a=S[col].slice();const i=a.findIndex(x=>x.id===o.id);if(i>=0)a[i]=o;else a.push(o);S[col]=a;
+ put(col,obj){if(this.mode==='cache')return this.ready.then(()=>this.put(col,obj));logoPulse();const o=JSON.parse(JSON.stringify(obj));const a=S[col].slice();const i=a.findIndex(x=>x.id===o.id);if(i>=0)a[i]=o;else a.push(o);S[col]=a;
   if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}
   const {id,...body}=o;this.fs.setDoc(this.fs.doc(this.fsdb,'u',this.user.uid,col,id),body).catch(e=>toast('No se pudo guardar en la nube ('+(e&&e.code||'error')+')','bad'));return Promise.resolve()},
- del(col,id){if(this.mode==='cache')return this.ready.then(()=>this.del(col,id));S[col]=S[col].filter(x=>x.id!==id);if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}this.fs.deleteDoc(this.fs.doc(this.fsdb,'u',this.user.uid,col,id)).catch(()=>toast('No se pudo borrar en la nube','bad'));return Promise.resolve()},
+ del(col,id){if(this.mode==='cache')return this.ready.then(()=>this.del(col,id));logoPulse();S[col]=S[col].filter(x=>x.id!==id);if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}this.fs.deleteDoc(this.fs.doc(this.fsdb,'u',this.user.uid,col,id)).catch(()=>toast('No se pudo borrar en la nube','bad'));return Promise.resolve()},
  cfg(id,body){if(this.mode==='cache')return this.ready.then(()=>this.cfg(id,body));if(id==='perfil')S.perfil={...DEFP,...body};if(id==='logo')S.logo=body.data||null;applyLogo();
   if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}this.fs.setDoc(this.fs.doc(this.fsdb,'u',this.user.uid,'cfg',id),body).catch(e=>toast('No se pudo guardar en la nube ('+(e&&e.code||'error')+')','bad'));return Promise.resolve()}
 };
-let fxOk=false;function setSync(m){if(m==='ok'&&!fxOk){fxOk=true;setTimeout(()=>FX.run($('#main')),220)}const el=$('#sync');el.className='sync'+(m==='ok'?' ok':m==='err'?' err':'');el.querySelector('span').textContent={ok:'Guardado en la nube',local:'Guardado en el teléfono',lento:'Sin señal: sincroniza después',err:'Sin conexión con la nube'}[m]||'Conectando…'}
+let fxOk=false;function logoState(m){const w=$('.lgw');if(!w)return;w.classList.toggle('sync',m===''||m==='lento');w.classList.toggle('done',m==='ok'||m==='local');w.classList.toggle('err',m==='err')}
+function logoPulse(){const w=$('.lgw');if(!w)return;w.classList.add('pulse');clearTimeout(logoPulse.t);logoPulse.t=setTimeout(()=>w.classList.remove('pulse'),1000)}
+function setSync(m){logoState(m);if(m==='ok'&&!fxOk){fxOk=true;setTimeout(()=>FX.run($('#main')),220)}const el=$('#sync');el.className='sync'+(m==='ok'?' ok':m==='err'?' err':'');el.querySelector('span').textContent={ok:'Guardado en la nube',local:'Guardado en el teléfono',lento:'Sin señal: sincroniza después',err:'Sin conexión con la nube'}[m]||'Conectando…'}
 const THEMES=[
  {id:'lab',n:'Laboratorio',c:'#0e7c86',l:'#0a5f67',d:'#5cc4cc',s:'#eef7f6',sd:'#16292b'},
  {id:'azul',n:'Azul clínico',c:'#1f6fb5',l:'#164f85',d:'#7fb8ee',s:'#eef4fb',sd:'#15222f'},
