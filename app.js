@@ -32,6 +32,8 @@ down:'<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>',
 user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
 grid:'<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
 mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+bellx:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M3 3l18 18"/>',
 spk:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>',
 stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',
 plus:'<path d="M12 5v14M5 12h14"/>',
@@ -141,9 +143,9 @@ const movsOk=()=>S.movs.filter(m=>!m.anulado);
 function estado(st,min){if(st<=0)return['bad','Agotado'];if(st<Number(min||0))return['warn','Bajo mínimo'];return['ok','Disponible']}
 function proxVence(pid){const l=lotesDe(pid)[0];return l?l.vence:''}
 function alertas(){const a=[];
- prods().forEach(p=>{const s=stockDe(p.id);if(s<=0)a.push({t:'bad',txt:`${p.nombre}: agotado`,voz:`${p.nombre} está agotado`});else if(s<Number(p.minimo||0))a.push({t:'warn',txt:`${p.nombre}: ${nf(s)} de mínimo ${nf(p.minimo)}`,voz:`${p.nombre} está bajo el mínimo, quedan ${nf(s)}`})});
- S.lotes.filter(l=>Number(l.restante)>0&&l.vence).forEach(l=>{const d=daysTo(l.vence),p=P(l.productoId);if(!p)return;if(d<0)a.push({t:'bad',txt:`Lote ${l.codigo} de ${p.nombre} vencido (${nf(l.restante)} u)`,voz:`El lote ${l.codigo} de ${p.nombre} está vencido`});else if(d<=7)a.push({t:'warn',txt:`Lote ${l.codigo} de ${p.nombre} vence en ${d} día${d===1?'':'s'}`,voz:`El lote de ${p.nombre} vence en ${d} días`})});
- insums().forEach(x=>{if(Number(x.cantidad)<Number(x.minimo||0))a.push({t:'warn',txt:`Insumo ${x.nombre}: ${nfx(Number(x.cantidad))} ${x.unidad} (mín. ${nfx(Number(x.minimo))})`,voz:`Queda poco ${x.nombre}`})});
+ prods().forEach(p=>{const s=stockDe(p.id);if(s<=0)a.push({t:'bad',k:'a'+p.id,go:'stock',txt:`${p.nombre}: agotado`,voz:`${p.nombre} está agotado`});else if(s<Number(p.minimo||0))a.push({t:'warn',k:'m'+p.id,go:'stock',txt:`${p.nombre}: ${nf(s)} de mínimo ${nf(p.minimo)}`,voz:`${p.nombre} está bajo el mínimo, quedan ${nf(s)}`})});
+ S.lotes.filter(l=>Number(l.restante)>0&&l.vence).forEach(l=>{const d=daysTo(l.vence),p=P(l.productoId);if(!p)return;if(d<0)a.push({t:'bad',k:'v'+l.id,go:'stock',txt:`Lote ${l.codigo} de ${p.nombre} vencido (${nf(l.restante)} u)`,voz:`El lote ${l.codigo} de ${p.nombre} está vencido`});else if(d<=7)a.push({t:'warn',k:'x'+l.id,go:'stock',txt:`Lote ${l.codigo} de ${p.nombre} vence en ${d} día${d===1?'':'s'}`,voz:`El lote de ${p.nombre} vence en ${d} días`})});
+ insums().forEach(x=>{if(Number(x.cantidad)<Number(x.minimo||0))a.push({t:'warn',k:'i'+x.id,go:'insumos',txt:`Insumo ${x.nombre}: ${nfx(Number(x.cantidad))} ${x.unidad} (mín. ${nfx(Number(x.minimo))})`,voz:`Queda poco ${x.nombre}`})});
  return a}
 function months6(){const out=[];const d=new Date();for(let i=5;i>=0;i--){const m=new Date(d.getFullYear(),d.getMonth()-i,1);const k=m.getFullYear()+'-'+String(m.getMonth()+1).padStart(2,'0');out.push({k,lab:m.toLocaleDateString('es-CL',{month:'short'}).replace('.',''),ventas:0,prod:0})}
  movsOk().forEach(m=>{const o=out.find(x=>x.k===(m.fecha||'').slice(0,7));if(!o)return;if(m.tipo==='venta')o.ventas+=Number(m.monto||0);if(m.tipo==='elaboracion')o.prod+=Number(m.cantidad||0)});return out}
@@ -212,7 +214,7 @@ let routed=false;
 function route(){const h=(location.hash||'').slice(1);const go=(anim)=>{cur=VIEWS[h]?h:'inicio';render();window.scrollTo(0,0);const m=$('#main');m.classList.remove('enter');if(anim){void m.offsetWidth;m.classList.add('enter')}FX.run(m)};
  if(routed&&document.startViewTransition&&!matchMedia('(prefers-reduced-motion:reduce)').matches){try{document.startViewTransition(()=>go(false))}catch(e){go(true)}}else go(true);routed=true}
 window.addEventListener('hashchange',route);
-function after(){if(FX.want){FX.want=false;FX.run($('#main'))}const on=document.querySelector('.chips .on');if(on){const c=on.parentElement;c.style.scrollBehavior='auto';c.scrollLeft=on.offsetLeft-(c.clientWidth-on.offsetWidth)/2;c.style.scrollBehavior=''}if(chartRO){chartRO.disconnect();chartRO=null}const box=$('#chart');if(box){chartRO=new ResizeObserver(drawChart);chartRO.observe(box)}}
+function after(){updateBell();if(FX.want){FX.want=false;FX.run($('#main'))}const on=document.querySelector('.chips .on');if(on){const c=on.parentElement;c.style.scrollBehavior='auto';c.scrollLeft=on.offsetLeft-(c.clientWidth-on.offsetWidth)/2;c.style.scrollBehavior=''}if(chartRO){chartRO.disconnect();chartRO=null}const box=$('#chart');if(box){chartRO=new ResizeObserver(drawChart);chartRO.observe(box)}}
 const opt=(v,l,sel)=>`<option value="${esc(v)}"${String(v)===String(sel)?' selected':''}>${esc(l)}</option>`;
 const fld=(lab,html,cls='')=>`<label class="f ${cls}">${lab}${html}</label>`;
 const inp=(f,val,attrs='')=>`<input data-f="${f}" value="${esc(val)}" ${attrs}>`;
@@ -695,6 +697,17 @@ const FX={want:true,played:false,
   if(seen){el.remove();return}el.classList.add('go');setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),500)},Math.max(300,1150-performance.now()))}
 };
 document.addEventListener('pointerdown',e=>FX.ripple(e),true);
+/* ---- Campana de avisos ---- */
+const NT={act(){return alertas()},vis(){const o=new Set(S.perfil.ocultas||[]);return alertas().filter(a=>!o.has(a.k))},unread(){const r=new Set(S.perfil.leidas||[]);return this.vis().filter(a=>!r.has(a.k))}};
+function bellSet(p){const act=new Set(alertas().map(a=>a.k)),o={...S.perfil,...p};if(act.size){o.leidas=(o.leidas||[]).filter(k=>act.has(k));o.ocultas=(o.ocultas||[]).filter(k=>act.has(k))}return Store.cfg('perfil',o)}
+let bellPrev=-1;
+function updateBell(){const b=$('#bellb');if(!b)return;b.hidden=Store.mode==='login';const mute=S.perfil.campana==='no',n=NT.unread().length,sig=(mute?'m':'s')+n;
+ if(b.dataset.sig!==sig){b.dataset.sig=sig;b.innerHTML=ic(mute?'bellx':'bell')+(n&&!mute?`<i class="bdg">${n>99?'99+':n}</i>`:'');b.setAttribute('aria-label',mute?'Avisos (campana silenciada)':n?`Avisos: ${n} sin leer`:'Avisos')}
+ if(n>bellPrev&&n>0&&!mute&&!FX.reduced()){b.classList.remove('ring');void b.offsetWidth;b.classList.add('ring')}bellPrev=n}
+function openBell(){const mute=S.perfil.campana==='no',vis=NT.vis(),r=new Set(S.perfil.leidas||[]),nu=NT.unread().length;
+ const list=vis.length?`<div class="nl">${vis.map(a=>`<div class="ni ${a.t}${r.has(a.k)?' rd':''}"><button class="nt" data-act="notif-go" data-go="${esc(a.go||'stock')}"><em>${a.t==='bad'?'Urgente':'Revisar'}</em><span>${esc(a.txt)}</span></button><button class="icb" data-act="notif-del" data-id="${esc(a.k)}" aria-label="Eliminar aviso">×</button></div>`).join('')}</div>`:`<p class="muted" style="text-align:center;padding:24px 0">No tienes avisos. Todo está en orden.</p>`;
+ modal('Avisos',`<div class="row" style="justify-content:space-between;gap:8px"><span class="small muted">${vis.length?`${vis.length} aviso${vis.length===1?'':'s'}${nu?` · ${nu} sin leer`:' · todos leídos'}`:''}</span><button class="btn sm ghost" data-act="notif-mute">${ic(mute?'bell':'bellx')} ${mute?'Activar campana':'Silenciar campana'}</button></div>${list}`,
+ `${vis.length?`<button class="btn ghost" data-act="notif-clear">Eliminar todos</button><button class="btn" data-act="notif-read"${nu?'':' disabled'}>Marcar como leídos</button>`:`<button class="btn ghost" data-act="mclose">Cerrar</button>`}`)}
 let toastT;function toast(m,k=''){const d=document.createElement('div');d.className=k;if(k==='bad'){d.textContent=m;FX.vib('x')}else{d.innerHTML='<svg class="tck" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg><span></span>';d.lastChild.textContent=m;FX.vib(/despach|salida/i.test(m)?'d':/lote .*registrado|elabor/i.test(m)?'e':'g')}$('#toast').appendChild(d);setTimeout(()=>d.remove(),k==='bad'?5200:3200)}
 document.addEventListener('input',e=>{const el=e.target.closest('[data-f]');if(!el)return;const[g,k]=el.dataset.f.split('.');F[g][k]=el.value;
  if(g==='elab'){if(k==='pid'){const p=P(el.value);F.elab.vol=p?String(p.volUnidad||''):'';F.elab.merma=F.elab.merma||String(S.perfil.merma??5);F.elab.lote='';F.elab.vence='';render();return}
@@ -712,6 +725,12 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()})
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=b.dataset.id;
  switch(a){
  case 'voice':openVoice();break;
+ case 'bell':openBell();break;
+ case 'notif-go':{const g=b.dataset.go;closeModal();location.hash=g;break}
+ case 'notif-del':bellSet({ocultas:[...(S.perfil.ocultas||[]),id]});updateBell();openBell();break;
+ case 'notif-read':bellSet({leidas:[...(S.perfil.leidas||[]),...NT.vis().map(a=>a.k)]});updateBell();openBell();toast('Avisos marcados como leídos');break;
+ case 'notif-clear':confirmBox('Eliminar todos los avisos','<p>Se quitarán de la campana. Si un problema sigue igual, no volverá a avisar hasta que cambie. En Inicio los avisos se siguen viendo.</p>','Eliminar todos',()=>{bellSet({ocultas:[...(S.perfil.ocultas||[]),...NT.vis().map(a=>a.k)]});updateBell()});break;
+ case 'notif-mute':bellSet({campana:S.perfil.campana==='no'?'si':'no'});updateBell();openBell();break;
  case 'vmic':if(vListening){DICT&&DICT.stop().catch(()=>{})}else startDict();break;
  case 'vclose':$('#vsheet').hidden=true;voiceActive=false;if(vListening&&DICT)DICT.stop().catch(()=>{});break;
  case 'vrun':runCmd($('#vtext').value);break;
