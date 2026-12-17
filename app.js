@@ -44,14 +44,14 @@ const DEFLOGO='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns
 
 /* ========== estado y almacenamiento ========== */
 const DEFP={nombre:'Verena',cargo:'Responsable de producción',empresa:'Minilab TNT Osorno',rut:'',direccion:'',ciudad:'Osorno',telefono:'',email:'',voz:'airy',vel:1,merma:5};
-const S={productos:[],insumos:[],lotes:[],movs:[],perfil:{...DEFP},logo:null};
+const S={productos:[],insumos:[],lotes:[],movs:[],perfil:{...DEFP},logo:null,labcfg:{}};
 const COLS=['productos','insumos','lotes','movs'];
 let DICT=null,TTS=null,DL={save:fileSave},LASTFILE=null,INSTALL=null;
 const LKEY='minilabStock.v1';
 const CKEY='minilab.cache';let cacheT=null;
 function saveCacheSoon(){clearTimeout(cacheT);cacheT=setTimeout(()=>{try{localStorage.setItem(CKEY,JSON.stringify({productos:S.productos,insumos:S.insumos,lotes:S.lotes,movs:S.movs.slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).slice(0,400),perfil:S.perfil,logo:S.logo}))}catch(e){}},900)}
 function readCache(){try{return JSON.parse(localStorage.getItem(CKEY)||'null')}catch(e){return null}}
-const Store={mode:'cargando',db:null,chains:{},ready:null,_ok:null,
+const Store={mode:'cargando',db:null,chains:{},ready:null,_ok:null,labId:null,lab:null,rol:null,labReady:null,_lab:null,
  unsubs:[],user:null,
  async init(){
   DICT=webDict();wireDict();vUI();
@@ -67,26 +67,78 @@ const Store={mode:'cargando',db:null,chains:{},ready:null,_ok:null,
    try{db=ff.initializeFirestore(app,{localCache:ff.persistentLocalCache({tabManager:ff.persistentMultipleTabManager()})})}catch(e){db=ff.getFirestore(app)}
    this.fs=ff;this.fsdb=db;this.fu=fu;this.auth=fu.getAuth(app);
    fu.onAuthStateChanged(this.auth,u=>{this.unsubs.forEach(f=>f());this.unsubs=[];
-    if(!u){this.user=null;this.mode='login';try{localStorage.removeItem(CKEY)}catch(e){}COLS.forEach(c=>S[c]=[]);setSync('');this._ok();render();return}
-    this.user=u;this.mode='nube';this._ok();this.subscribe(u.uid)});
+    if(!u){this.user=null;this.mode='login';try{localStorage.removeItem(CKEY)}catch(e){}COLS.forEach(c=>S[c]=[]);this.labId=null;this.lab=null;this.rol=null;S.labcfg={};LGNEW=false;setSync('');this._ok();render();return}
+    this.user=u;this.mode='nube';this._ok();this.boot(u)});
   }catch(e){if(this.mode!=='cache'){this.mode='local';this.loadLocal()}else this.mode='nube-off';this._ok();setSync('err');toast('No se pudo conectar con la nube. Usando los datos del teléfono.','bad');render()}
  },
- subscribe(uid){const fs=this.fs,db=this.fsdb;let first=true;const timer=setTimeout(()=>setSync('lento'),10000);
-  COLS.forEach(c=>this.unsubs.push(fs.onSnapshot(fs.collection(db,'u',uid,c),s=>{S[c]=s.docs.map(d=>({...d.data(),id:d.id}));
+subscribe(uid,labId){const fs=this.fs,db=this.fsdb;let first=true;const timer=setTimeout(()=>setSync('lento'),10000);
+  COLS.forEach(c=>this.unsubs.push(fs.onSnapshot(fs.collection(db,'labs',labId,c),s=>{S[c]=s.docs.map(d=>({...d.data(),id:d.id}));
    if(!s.metadata.fromCache){clearTimeout(timer);setSync('ok');if(c==='productos'&&first){first=false;this.offerMigrate()}}schedule()},()=>{clearTimeout(timer);setSync('err')})));
-  this.unsubs.push(fs.onSnapshot(fs.collection(db,'u',uid,'cfg'),s=>{s.docs.forEach(d=>{const v=d.data();if(d.id==='perfil')S.perfil={...DEFP,...v};if(d.id==='logo')S.logo=typeof v.data==='string'&&v.data.startsWith('data:image/')?v.data:null});applyLogo();schedule()},()=>{}));
+  this.unsubs.push(fs.onSnapshot(fs.collection(db,'labs',labId,'cfg'),s=>{s.docs.forEach(d=>{const v=d.data();if(d.id==='lab')S.labcfg=v;if(d.id==='logo')S.logo=typeof v.data==='string'&&v.data.startsWith('data:image/')?v.data:null});applyLogo();schedule()},()=>{}));
+  this.unsubs.push(fs.onSnapshot(fs.doc(db,'u',uid,'cfg','perfil'),s=>{if(s.exists())S.perfil={...DEFP,...s.data()};applyLogo();schedule()},()=>{}));
+  this.unsubs.push(fs.onSnapshot(fs.doc(db,'labs',labId),s=>{if(!s.exists())return;this.lab={id:labId,...s.data()};const me=(this.lab.miembros||{})[uid];this.rol=me?me.rol:null;
+   if(!me)modal('Sin acceso','<p>Tu usuario ya no tiene acceso a este laboratorio. Pide a quien lo administra que te invite de nuevo.</p>','<button class="btn" data-act="logout">Cerrar sesión</button>');schedule()},()=>{}));
   render()},
- offerMigrate(){let j=null;try{j=JSON.parse(localStorage.getItem(LKEY)||'null')}catch(e){}if(!j||!(j.productos||[]).length||S.productos.length)return;
+ async boot(u){const fs=this.fs,db=this.fsdb;this.labReady=new Promise(r=>{this._lab=r});let id=null,off=false;
+  try{const s=await fs.getDoc(fs.doc(db,'usuarios',u.uid));id=s.exists()?s.data().labId:null}catch(e){off=true;try{const c=JSON.parse(localStorage.getItem('minilab.lab')||'null');if(c&&c.uid===u.uid)id=c.labId}catch(_){}}
+  if(!id&&off){setSync('err');toast('Sin conexión: no pude abrir el laboratorio. Intenta de nuevo con señal.','bad');return}
+  if(!id){await this.joinOrSetup(u);return}
+  this.attach(u,id)},
+ attach(u,id){this.labId=id;try{localStorage.setItem('minilab.lab',JSON.stringify({uid:u.uid,labId:id}))}catch(e){}this._lab&&this._lab();this.subscribe(u.uid,id)},
+ async joinOrSetup(u){const fs=this.fs,db=this.fsdb,email=(u.email||'').toLowerCase();
+  try{const inv=await fs.getDoc(fs.doc(db,'invitaciones',email));
+   if(inv.exists()){const v=inv.data();
+    await fs.updateDoc(fs.doc(db,'labs',v.labId),{['miembros.'+u.uid]:{rol:v.rol,email,nombre:v.nombre||email}});
+    await fs.setDoc(fs.doc(db,'usuarios',u.uid),{labId:v.labId});
+    const ps=await fs.getDoc(fs.doc(db,'u',u.uid,'cfg','perfil'));
+    if(!ps.exists()){const lb=await fs.getDoc(fs.doc(db,'labs',v.labId));const d=(lb.exists()&&lb.data().datos)||{};await fs.setDoc(fs.doc(db,'u',u.uid,'cfg','perfil'),{...DEFP,...d,nombre:v.nombre||email,cargo:'Equipo del laboratorio',email:''})}
+    fs.deleteDoc(fs.doc(db,'invitaciones',email)).catch(()=>{});
+    this.attach(u,v.labId);toast('Ya eres parte del laboratorio');return}
+  }catch(e){console.warn('join',e)}
+  let n=0;try{n=(await fs.getDocs(fs.collection(db,'u',u.uid,'productos'))).size}catch(e){}
+  this.setupModal(u,n)},
+ setupModal(u,n){if(n>0)modal('Laboratorio compartido',`<p>Tienes <b>${n}</b> productos guardados. Los convierto en el laboratorio compartido: tus datos pasan tal cual y desde Perfil podrás invitar a otras personas. Tu stock actual no se borra.</p>`,`<button class="btn" data-act="lab-create">Crear laboratorio con mis datos</button>`);
+  else modal('Sin laboratorio',`<p>Tu correo <b>${esc(u.email||'')}</b> todavía no tiene un laboratorio asignado. Pide que te inviten con ese correo y toca «Revisar de nuevo».</p>`,`<button class="btn ghost" data-act="logout">Cerrar sesión</button><button class="btn" data-act="lab-retry">Revisar de nuevo</button>`)},
+ async createLab(){const u=this.user,fs=this.fs,db=this.fsdb,id=uid(),email=(u.email||'').toLowerCase();
+  let p={...DEFP};try{const ps=await fs.getDoc(fs.doc(db,'u',u.uid,'cfg','perfil'));if(ps.exists())p={...DEFP,...ps.data()}}catch(e){}
+  const datos={empresa:p.empresa||'Minilab TNT Osorno',rut:p.rut||'',direccion:p.direccion||'',ciudad:p.ciudad||'',telefono:p.telefono||'',email:p.email||''};
+  await fs.setDoc(fs.doc(db,'labs',id),{nombre:datos.empresa,creadoPor:u.uid,miembros:{[u.uid]:{rol:'admin',email,nombre:p.nombre||email}},invitados:[],datos});
+  await fs.setDoc(fs.doc(db,'usuarios',u.uid),{labId:id});
+  for(const c of COLS){const q=await fs.getDocs(fs.collection(db,'u',u.uid,c));let b=fs.writeBatch(db),k=0;for(const d of q.docs){b.set(fs.doc(db,'labs',id,c,d.id),d.data());if(++k%400===0){await b.commit();b=fs.writeBatch(db)}}await b.commit()}
+  try{const lg=await fs.getDoc(fs.doc(db,'u',u.uid,'cfg','logo'));if(lg.exists())await fs.setDoc(fs.doc(db,'labs',id,'cfg','logo'),lg.data())}catch(e){}
+  if(Array.isArray(p.clientes))await fs.setDoc(fs.doc(db,'labs',id,'cfg','lab'),{clientes:p.clientes});
+  closeModal();this.attach(u,id);toast('Laboratorio creado')},
+ async invite(nombre,email,rol){email=email.trim().toLowerCase();const fs=this.fs,db=this.fsdb;
+  await fs.setDoc(fs.doc(db,'invitaciones',email),{labId:this.labId,rol,nombre,por:S.perfil.nombre||''});
+  const inv=(this.lab.invitados||[]).filter(x=>x.email!==email).concat([{email,nombre,rol}]);
+  await fs.updateDoc(fs.doc(db,'labs',this.labId),{invitados:inv})},
+ async revoke(email){const fs=this.fs,db=this.fsdb;await fs.deleteDoc(fs.doc(db,'invitaciones',email)).catch(()=>{});
+  await fs.updateDoc(fs.doc(db,'labs',this.labId),{invitados:(this.lab.invitados||[]).filter(x=>x.email!==email)})},
+ setRol(id,rol){return this.fs.updateDoc(this.fs.doc(this.fsdb,'labs',this.labId),{['miembros.'+id+'.rol']:rol})},
+ removeMember(id){return this.fs.updateDoc(this.fs.doc(this.fsdb,'labs',this.labId),{['miembros.'+id]:this.fs.deleteField()})},
+ syncDatos(){if(this.rol!=='admin'||!this.fs||!this.labId)return;const p=S.perfil;this.fs.updateDoc(this.fs.doc(this.fsdb,'labs',this.labId),{datos:{empresa:p.empresa||'',rut:p.rut||'',direccion:p.direccion||'',ciudad:p.ciudad||'',telefono:p.telefono||'',email:p.email||''}}).catch(()=>{})},
+  offerMigrate(){let j=null;try{j=JSON.parse(localStorage.getItem(LKEY)||'null')}catch(e){}if(!j||!(j.productos||[]).length||S.productos.length)return;
   confirmBox('Subir datos del teléfono',`<p>Este teléfono tiene <b>${j.productos.length}</b> productos, <b>${(j.lotes||[]).length}</b> lotes y <b>${(j.movs||[]).length}</b> movimientos guardados antes de activar la nube. ¿Los subo a tu cuenta?</p>`,'Subir a la nube',async()=>{for(const c of COLS)for(const o of j[c]||[])if(o&&typeof o.id==='string')await Store.put(c,o);if(j.perfil)await Store.cfg('perfil',{...DEFP,...j.perfil});if(j.logo)await Store.cfg('logo',{data:j.logo});toast('Datos subidos a la nube');render()})},
  loadLocal(){try{const j=JSON.parse(localStorage.getItem(LKEY)||'null');if(j){COLS.forEach(c=>S[c]=Array.isArray(j[c])?j[c]:[]);S.perfil={...DEFP,...(j.perfil||{})};S.logo=j.logo||null}}catch(e){}applyLogo()},
  saveLocal(){try{localStorage.setItem(LKEY,JSON.stringify({productos:S.productos,insumos:S.insumos,lotes:S.lotes,movs:S.movs,perfil:S.perfil,logo:S.logo}))}catch(e){toast('No se pudo guardar en este navegador','bad')}},
  q(key,fn){const p=(this.chains[key]||Promise.resolve()).then(fn).catch(e=>{toast(e&&e.code==='quota_exceeded'?'La base de datos está llena: exporta y elimina registros antiguos.':'No se pudo guardar ('+(e&&e.code||'error')+')','bad')});this.chains[key]=p;return p},
- put(col,obj){if(this.mode==='cache')return this.ready.then(()=>this.put(col,obj));logoPulse();const o=JSON.parse(JSON.stringify(obj));const a=S[col].slice();const i=a.findIndex(x=>x.id===o.id);if(i>=0)a[i]=o;else a.push(o);S[col]=a;
+put(col,obj){if(this.mode==='cache')return this.ready.then(()=>this.put(col,obj));
+  if(this.mode==='nube'&&!this.labId)return this.labReady.then(()=>this.put(col,obj));
+  if(this.rol==='ver'){toast('Tu usuario solo puede ver y exportar.','bad');return Promise.reject(new Error('ro'))}
+  logoPulse();const o=JSON.parse(JSON.stringify(obj));if(this.mode==='nube'){if(!o.por)o.por=S.perfil.nombre||'';o.mod=S.perfil.nombre||''}
+  const a=S[col].slice();const i=a.findIndex(x=>x.id===o.id);if(i>=0)a[i]=o;else a.push(o);S[col]=a;
   if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}
-  const {id,...body}=o;this.fs.setDoc(this.fs.doc(this.fsdb,'u',this.user.uid,col,id),body).catch(e=>toast('No se pudo guardar en la nube ('+(e&&e.code||'error')+')','bad'));return Promise.resolve()},
- del(col,id){if(this.mode==='cache')return this.ready.then(()=>this.del(col,id));logoPulse();S[col]=S[col].filter(x=>x.id!==id);if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}this.fs.deleteDoc(this.fs.doc(this.fsdb,'u',this.user.uid,col,id)).catch(()=>toast('No se pudo borrar en la nube','bad'));return Promise.resolve()},
- cfg(id,body){if(this.mode==='cache')return this.ready.then(()=>this.cfg(id,body));if(id==='perfil')S.perfil={...DEFP,...body};if(id==='logo')S.logo=body.data||null;applyLogo();
-  if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}this.fs.setDoc(this.fs.doc(this.fsdb,'u',this.user.uid,'cfg',id),body).catch(e=>toast('No se pudo guardar en la nube ('+(e&&e.code||'error')+')','bad'));return Promise.resolve()}
+  const {id,...body}=o;this.fs.setDoc(this.fs.doc(this.fsdb,'labs',this.labId,col,id),body).catch(e=>toast('No se pudo guardar en la nube ('+(e&&e.code||'error')+')','bad'));return Promise.resolve()},
+ del(col,id){if(this.mode==='cache')return this.ready.then(()=>this.del(col,id));
+  if(this.mode==='nube'&&!this.labId)return this.labReady.then(()=>this.del(col,id));
+  if(this.rol==='ver'){toast('Tu usuario solo puede ver y exportar.','bad');return Promise.reject(new Error('ro'))}
+  logoPulse();S[col]=S[col].filter(x=>x.id!==id);if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}this.fs.deleteDoc(this.fs.doc(this.fsdb,'labs',this.labId,col,id)).catch(()=>toast('No se pudo borrar en la nube','bad'));return Promise.resolve()},
+ cfg(id,body){if(this.mode==='cache')return this.ready.then(()=>this.cfg(id,body));
+  if(this.mode==='nube'&&id!=='perfil'){if(!this.labId)return this.labReady.then(()=>this.cfg(id,body));if(this.rol==='ver'){toast('Tu usuario solo puede ver y exportar.','bad');return Promise.reject(new Error('ro'))}}
+  if(id==='perfil')S.perfil={...DEFP,...body};if(id==='logo')S.logo=body.data||null;if(id==='lab')S.labcfg=body;applyLogo();
+  if(this.mode!=='nube'){this.saveLocal();return Promise.resolve()}
+  const ref=id==='perfil'?this.fs.doc(this.fsdb,'u',this.user.uid,'cfg','perfil'):this.fs.doc(this.fsdb,'labs',this.labId,'cfg',id);
+  this.fs.setDoc(ref,body).catch(e=>toast('No se pudo guardar en la nube ('+(e&&e.code||'error')+')','bad'));return Promise.resolve()}
 };
 let fxOk=false;function logoState(m){const w=$('.lgw');if(!w)return;w.classList.toggle('sync',m===''||m==='lento');w.classList.toggle('done',m==='ok'||m==='local');w.classList.toggle('err',m==='err')}
 function logoPulse(){const w=$('.lgw');if(!w)return;w.classList.add('pulse');clearTimeout(logoPulse.t);logoPulse.t=setTimeout(()=>w.classList.remove('pulse'),1000)}
@@ -147,6 +199,7 @@ function proxVence(pid){const l=lotesDe(pid)[0];return l?l.vence:''}
 function alertas(){const a=[];
  prods().forEach(p=>{const s=stockDe(p.id);if(s<=0)a.push({t:'bad',k:'a'+p.id,go:'stock',txt:`${p.nombre}: agotado`,voz:`${p.nombre} está agotado`});else if(s<Number(p.minimo||0))a.push({t:'warn',k:'m'+p.id,go:'stock',txt:`${p.nombre}: ${nf(s)} de mínimo ${nf(p.minimo)}`,voz:`${p.nombre} está bajo el mínimo, quedan ${nf(s)}`})});
  S.lotes.filter(l=>Number(l.restante)>0&&l.vence).forEach(l=>{const d=daysTo(l.vence),p=P(l.productoId);if(!p)return;if(d<0)a.push({t:'bad',k:'v'+l.id,go:'stock',txt:`Lote ${l.codigo} de ${p.nombre} vencido (${nf(l.restante)} u)`,voz:`El lote ${l.codigo} de ${p.nombre} está vencido`});else if(d<=7)a.push({t:'warn',k:'x'+l.id,go:'stock',txt:`Lote ${l.codigo} de ${p.nombre} vence en ${d} día${d===1?'':'s'}`,voz:`El lote de ${p.nombre} vence en ${d} días`})});
+ S.movs.filter(m=>m.tipo==='reserva'&&m.estado==='reservado'&&!m.anulado).forEach(m=>a.push({t:'warn',k:'r'+m.id,go:'historial',txt:`Pedido reservado: ${nf(m.cantidad)} u de ${m.producto} para ${m.cliente}`,voz:`Hay un pedido reservado para ${m.cliente}`}));
  insums().forEach(x=>{if(Number(x.cantidad)<Number(x.minimo||0))a.push({t:'warn',k:'i'+x.id,go:'insumos',txt:`Insumo ${x.nombre}: ${nfx(Number(x.cantidad))} ${x.unidad} (mín. ${nfx(Number(x.minimo))})`,voz:`Queda poco ${x.nombre}`})});
  return a}
 function months6(){const out=[];const d=new Date();for(let i=5;i>=0;i--){const m=new Date(d.getFullYear(),d.getMonth()-i,1);const k=m.getFullYear()+'-'+String(m.getMonth()+1).padStart(2,'0');out.push({k,lab:m.toLocaleDateString('es-CL',{month:'short'}).replace('.',''),ventas:0,prod:0})}
@@ -277,12 +330,12 @@ elaborar(){
  <div class="row" style="margin-top:14px"><button class="btn" data-act="elab-go">${ic('flask')} Registrar elaboración</button><button class="btn ghost" data-act="speak-elab">${ic('spk')} Escuchar receta</button>${p?`<button class="btn ghost" data-act="prod-edit" data-id="${esc(p.id)}">Editar receta</button>`:''}</div></section>
  <section class="res" id="elabRes">${elabRes()}</section></div>`},
 historial(){
- const f=F.hist;const T={elaboracion:'Elaboración',venta:'Venta',despacho:'Despacho',compra:'Ingreso insumo',ajuste:'Ajuste',merma:'Descarte'};
+ const f=F.hist;const T={elaboracion:'Elaboración',venta:'Venta',despacho:'Despacho',reserva:'Reservado',compra:'Ingreso insumo',ajuste:'Ajuste',merma:'Descarte'};
  const list=S.movs.filter(m=>(!f.tipo||m.tipo===f.tipo)&&(!f.mes||(m.fecha||'').startsWith(f.mes))&&(!f.q||norm([m.producto,m.insumo,m.cliente,m.loteCod,m.detalle].join(' ')).includes(norm(f.q)))).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
  const tot=list.filter(m=>!m.anulado&&m.tipo==='venta').reduce((s,m)=>s+Number(m.monto||0),0);
  return`<div class="vh"><div><h1>Historial</h1><p>${list.length} movimientos${tot?` · ventas ${clp(tot)}`:''}</p></div></div>
  <div class="row" style="margin-bottom:16px"><select data-f="hist.tipo" style="max-width:200px" aria-label="Tipo">${opt('','Todos los tipos',f.tipo)}${Object.entries(T).map(([k,v])=>opt(k,v,f.tipo)).join('')}</select><input type="month" data-f="hist.mes" value="${esc(f.mes)}" style="max-width:190px" aria-label="Mes">${sbox('hist.q',f.q,'Buscar lote, producto o insumo')}</div>
- <section class="card">${list.length?`<table class="stack"><thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th class="n">Cantidad</th><th class="n">Monto</th><th></th></tr></thead><tbody>${list.slice(0,300).map(m=>`<tr class="${m.anulado?'anul':''}"><td>${fdate((m.fecha||'').slice(0,10))} <span class="small muted">${esc((m.fecha||'').slice(11,16))}</span></td><td><span class="chip ${(m.tipo==='venta'||m.tipo==='despacho')?'warn':m.tipo==='elaboracion'?'ok':m.tipo==='merma'?'bad':'n'}">${T[m.tipo]||esc(m.tipo)}</span></td><td>${movTxt(m)}</td><td class="n">${movQty(m)}</td><td class="n">${m.monto?clp(Number(m.monto)):m.costo?`<span class="muted">${clp(Number(m.costo))}</span>`:''}</td><td>${m.anulado?'<span class="small muted">Anulado</span>':`<button class="btn sm ghost" data-act="anular" data-id="${esc(m.id)}">Anular</button>`}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">No hay movimientos con esos filtros.</p>'}</section>`},
+ <section class="card">${list.length?`<table class="stack"><thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th><th class="n">Cantidad</th><th class="n">Monto</th><th></th></tr></thead><tbody>${list.slice(0,300).map(m=>`<tr class="${m.anulado?'anul':''}"><td>${fdate((m.fecha||'').slice(0,10))} <span class="small muted">${esc((m.fecha||'').slice(11,16))}</span></td><td><span class="chip ${(m.tipo==='venta'||m.tipo==='despacho'||m.tipo==='reserva')?'warn':m.tipo==='elaboracion'?'ok':m.tipo==='merma'?'bad':'n'}">${T[m.tipo]||esc(m.tipo)}</span>${m.usuario?`<div class="small muted">${esc(m.usuario)}</div>`:''}</td><td>${movTxt(m)}</td><td class="n">${movQty(m)}</td><td class="n">${m.monto?clp(Number(m.monto)):m.costo?`<span class="muted">${clp(Number(m.costo))}</span>`:''}</td><td>${m.estado==='cancelado'?'<span class="small muted">Cancelado</span>':m.anulado?'<span class="small muted">Anulado</span>':m.tipo==='reserva'?`<div class="row" style="gap:6px"><button class="btn sm" data-act="res-desp" data-id="${esc(m.id)}">Despachar</button><button class="btn sm ghost" data-act="res-cancel" data-id="${esc(m.id)}">Cancelar</button></div>`:`<button class="btn sm ghost" data-act="anular" data-id="${esc(m.id)}">Anular</button>`}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">No hay movimientos con esos filtros.</p>'}</section>`},
 calculadora(){const c=F.calc;
  return`<div class="vh"><div><h1>Calculadora de laboratorio</h1><p>Fórmulas exactas, con el detalle de cada cálculo.</p></div></div><div class="cgrid">
  <section class="card"><h2>Masa a pesar</h2><p class="small muted">g = concentración (g/L) × volumen (L)</p><div class="fgrid">${fld('Concentración g/L',inp('calc.c_conc',c.c_conc,'inputmode="decimal" placeholder="Ej: 38"'))}${fld('Volumen mL',inp('calc.c_vol',c.c_vol,'inputmode="decimal" placeholder="Ej: 500"'))}</div><div class="cres" id="cr1"></div></section>
@@ -316,6 +369,7 @@ perfil(){const p=S.perfil;
  <div class="row"><label class="btn">Subir logo<input type="file" accept="image/*" id="logoin" hidden></label>${S.logo?'<button class="btn ghost" data-act="logo-reset">Usar logo genérico</button>':''}</div>
  <h2 style="margin-top:24px">Datos</h2><p class="muted small">${Store.mode==='nube'?'Sesión: <b>'+esc(Store.user&&Store.user.email)+'</b>. Los datos se guardan en la nube, funcionan sin señal y se sincronizan solos.':'Los datos se guardan solo en este teléfono. Exporta un respaldo de vez en cuando desde Exportar.'}</p>
  <div class="row"><button class="btn ghost" data-act="seed">Cargar catálogo base</button>${Store.mode==='nube'?'<button class="btn danger" data-act="logout">Cerrar sesión</button>':''}</div>
+ ${equipoHTML()}
  <h2 style="margin-top:24px">Instalar en el teléfono</h2><p class="muted small">${matchMedia('(display-mode: standalone)').matches?'La app ya está instalada en este dispositivo.':INSTALL?'Toca el botón para instalar Minilab Stock como app.':'En Chrome: menú ⋮ › «Instalar app» o «Agregar a la pantalla principal».'}</p>${INSTALL&&!matchMedia('(display-mode: standalone)').matches?'<button class="btn amber" data-act="install">Instalar app</button>':''}</section></div>${clientesHTML()}${coloresHTML()}`},
 mas(){return`<div class="vh"><div><h1>Más</h1></div></div><div class="morel">${NAV.slice(4).map(([k,l,i])=>`<a href="#${k}">${ic(i)}${l}</a>`).join('')}</div>`}
 };
@@ -326,10 +380,10 @@ function pcard(p){const s=stockDe(p.id),[c,t]=estado(s,p.minimo),pv=proxVence(p.
  <div class="pc-meta"><span class="chip ${c}">${t}</span><span>Mín. ${nf(Number(p.minimo||0))}</span><span>${pv?'Vence '+fdate(pv)+(d<0?' (vencido)':''):'Sin lotes'}</span></div>
  <div class="pc-act"><button class="btn sm" data-act="go-elab" data-id="${esc(p.id)}">Elaborar</button><button class="btn sm ghost" data-act="prod-desp" data-id="${esc(p.id)}">Despachar</button><div class="pc-ic"><button class="icb" data-act="prod-fechas" data-id="${esc(p.id)}" title="Ver fechas" aria-label="Ver fechas">${ic('clock')}</button><button class="icb" data-act="prod-adj" data-id="${esc(p.id)}" title="Ajustar stock" aria-label="Ajustar stock">${ic('adj')}</button><button class="icb" data-act="prod-edit" data-id="${esc(p.id)}" title="Editar" aria-label="Editar">${ic('edit')}</button><button class="icb" data-act="speak-prod" data-id="${esc(p.id)}" title="Escuchar" aria-label="Escuchar">${ic('spk')}</button></div></div></article>`}
 function movTxt(m){const p=P(m.productoId);const n=esc(p?p.nombre:m.producto||m.insumo||'');
- if(m.tipo==='venta'||m.tipo==='despacho')return`${n}${m.cliente?` → <b>${esc(m.cliente)}</b>`:''}<div class="small muted">${(m.lotes||[]).map(l=>esc(l.cod)+' ('+nf(l.cant)+')').join(', ')}</div>`;
+ if(m.tipo==='venta'||m.tipo==='despacho'||m.tipo==='reserva')return`${n}${m.cliente?` → <b>${esc(m.cliente)}</b>`:''}<div class="small muted">${(m.lotes||[]).map(l=>esc(l.cod)+' ('+nf(l.cant)+')').join(', ')}</div>`;
  if(m.tipo==='elaboracion')return`${n} · lote <b>${esc(m.loteCod)}</b><div class="small muted">${nfx(Number(m.volumen||0),1)} mL · ${(m.consumo||[]).map(c=>esc(c.nombre)+' '+nfx(Number(c.cant),2)+' '+esc(c.unidad)).join(', ')}</div>${m.detalle?`<div class="small">${esc(m.detalle)}</div>`:''}`;
  const ins=m.insumoId?I(m.insumoId):null;return`${esc(ins?ins.nombre:m.insumo||(p?p.nombre:m.producto)||'')}${m.detalle?`<div class="small muted">${esc(m.detalle)}</div>`:''}`}
-function movQty(m){const ins=m.insumoId?I(m.insumoId):null;const u=m.insumoId?(ins?ins.unidad:m.unidad||''):'u';const q=Number(m.delta??m.cantidad??0);return`${m.tipo==='venta'||m.tipo==='despacho'||m.tipo==='merma'?'−':q>0&&m.tipo!=='elaboracion'?'+':''}${nfx(Math.abs(q),2)} ${esc(u)}`}
+function movQty(m){const ins=m.insumoId?I(m.insumoId):null;const u=m.insumoId?(ins?ins.unidad:m.unidad||''):'u';const q=Number(m.delta??m.cantidad??0);return`${m.tipo==='venta'||m.tipo==='despacho'||m.tipo==='merma'||m.tipo==='reserva'?'−':q>0&&m.tipo!=='elaboracion'?'+':''}${nfx(Math.abs(q),2)} ${esc(u)}`}
 function openFechas(id){const p=P(id);if(!p)return;
  const ls=S.lotes.filter(l=>l.productoId===id).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')||(b.codigo||'').localeCompare(a.codigo||''));
  const ms=S.movs.filter(m=>m.productoId===id).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
@@ -440,21 +494,21 @@ async function applyLoteEdit(id,q,vence,forzar){const l=S.lotes.find(x=>x.id===i
   await Store.put('movs',{...m,cantidad:q,volumen:R(Number(m.volumen||0)*r,3),costo:R(Number(m.costo||0)*r,0),consumo:nuevo,detalle:[m.detalle,q!==old?`cantidad corregida de ${nf(old)} a ${nf(q)}`:''].filter(Boolean).join(' · ')})}
  await Store.put('lotes',{...l,cantidad:q,restante:R(Number(l.restante)+(q-old),2),vence:vence||l.vence});
  closeModal();toast('Lote actualizado');render()}
-const clientes=()=>{const cnt={};S.movs.forEach(m=>{const c=(m.cliente||'').trim();if(c&&!m.anulado)cnt[norm(c)]=(cnt[norm(c)]||0)+1});const base=Array.isArray(S.perfil.clientes)?S.perfil.clientes:[...new Set(S.movs.map(m=>(m.cliente||'').trim()).filter(Boolean))];
+const clientes=()=>{const cnt={};S.movs.forEach(m=>{const c=(m.cliente||'').trim();if(c&&!m.anulado)cnt[norm(c)]=(cnt[norm(c)]||0)+1});const base=(Store.mode==='nube'&&Array.isArray(S.labcfg.clientes))?S.labcfg.clientes:Array.isArray(S.perfil.clientes)?S.perfil.clientes:[...new Set(S.movs.map(m=>(m.cliente||'').trim()).filter(Boolean))];
  return base.slice().sort((a,b)=>(cnt[norm(b)]||0)-(cnt[norm(a)]||0)||a.localeCompare(b))};
-async function saveClientes(arr){await Store.cfg('perfil',{...S.perfil,clientes:arr})}
+async function saveClientes(arr){if(Store.mode==='nube'&&Store.lab)return Store.cfg('lab',{...S.labcfg,clientes:arr});await Store.cfg('perfil',{...S.perfil,clientes:arr})}
 async function addCliente(n){n=(n||'').trim();if(!n)return false;const l=clientes();if(l.some(x=>norm(x)===norm(n)))return false;await saveClientes([...l,n]);return true}
 function openDesp(id){const p=P(id);if(!p)return;const s=stockDe(id);
- modal('Despachar '+esc(p.nombre),`<form id="df"><p>Disponible: <b>${nf(s)} ${esc(plural(p.formato,s))}</b>. Se descuenta primero lo que vence antes.</p><div class="fgrid">${fld('Cantidad a despachar',`<input name="q" inputmode="numeric" autofocus placeholder="Ej: 300">`)}<div class="fx" style="grid-column:1/-1"><span>Cliente</span><input name="cliente" autocomplete="off" placeholder="Toca uno frecuente o escribe uno nuevo">${clientes().length?`<div class="chips" style="margin-top:8px;flex-basis:auto">${clientes().map(c=>`<button type="button" data-act="cli-pick" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`:'<p class="small muted" style="margin:6px 0 0">Los clientes que uses se guardan solos como frecuentes.</p>'}</div>${fld('Fecha',`<input type="date" name="fecha" value="${today()}">`)}${fld('Nota',`<input name="nota" placeholder="Opcional (guía, orden, etc.)">`)}</div></form>`,
- `<button class="btn ghost" data-act="mclose">Cancelar</button><button class="btn" data-act="desp-save" data-id="${esc(id)}">Despachar</button>`)}
-async function doDesp(f){const p=P(f.pid);if(!p){toast('Elige un producto','bad');return false}const q=num(f.q);if(!(q>0)){toast('Ingresa la cantidad a despachar','bad');return false}
+ modal('Despachar '+esc(p.nombre),`<form id="df"><p>Disponible: <b>${nf(s)} ${esc(plural(p.formato,s))}</b>. Se descuenta primero lo que vence antes. «Reservar» deja el pedido listo y ya lo descuenta del stock; después eliges Despachar o Cancelar en Historial.</p><div class="fgrid">${fld('Cantidad a despachar',`<input name="q" inputmode="numeric" autofocus placeholder="Ej: 300">`)}<div class="fx" style="grid-column:1/-1"><span>Cliente</span><input name="cliente" autocomplete="off" placeholder="Toca uno frecuente o escribe uno nuevo">${clientes().length?`<div class="chips" style="margin-top:8px;flex-basis:auto">${clientes().map(c=>`<button type="button" data-act="cli-pick" data-v="${esc(c)}">${esc(c)}</button>`).join('')}</div>`:'<p class="small muted" style="margin:6px 0 0">Los clientes que uses se guardan solos como frecuentes.</p>'}</div>${fld('Fecha',`<input type="date" name="fecha" value="${today()}">`)}${fld('Nota',`<input name="nota" placeholder="Opcional (guía, orden, etc.)">`)}</div></form>`,
+ `<button class="btn ghost" data-act="mclose">Cancelar</button><button class="btn ghost" data-act="desp-res" data-id="${esc(id)}">Reservar para despacho</button><button class="btn" data-act="desp-save" data-id="${esc(id)}">Despachar ahora</button>`)}
+async function doDesp(f,res){const p=P(f.pid);if(!p){toast('Elige un producto','bad');return false}const q=num(f.q);if(!(q>0)){toast('Ingresa la cantidad a despachar','bad');return false}
  if(!(f.cliente||'').trim()){toast('Escribe el cliente','bad');return false}
  const disp=stockDe(p.id);if(q>disp){toast(`Solo hay ${nf(disp)} ${plural(p.formato,disp)} de ${p.nombre}`,'bad');speakIf(`No alcanza. Solo hay ${nf(disp)} de ${p.nombre}.`);return false}
  const{plan}=planFIFO(p.id,q);for(const x of plan){const l=S.lotes.find(y=>y.id===x.loteId);await Store.put('lotes',{...l,restante:R(Number(l.restante)-x.cant,2)})}
  await addCliente(f.cliente);
- await Store.put('movs',{id:uid(),tipo:'despacho',fecha:(f.fecha||today())+'T'+nowTime(),productoId:p.id,producto:p.nombre,cantidad:q,cliente:f.cliente.trim(),lotes:plan,detalle:f.nota||'',usuario:S.perfil.nombre});
- toast(`Despachado: ${nf(q)} ${plural(p.formato,q)} a ${f.cliente.trim()}`);
- speakIf(`Despacho registrado. Quedan ${nf(stockDe(p.id))} ${plural(p.formato,stockDe(p.id))} de ${p.nombre}.`);return true}
+ await Store.put('movs',{id:uid(),tipo:res?'reserva':'despacho',...(res?{estado:'reservado'}:{}),fecha:(f.fecha||today())+'T'+nowTime(),productoId:p.id,producto:p.nombre,cantidad:q,cliente:f.cliente.trim(),lotes:plan,detalle:f.nota||'',usuario:S.perfil.nombre});
+ toast(res?`Reservado: ${nf(q)} ${plural(p.formato,q)} para ${f.cliente.trim()}`:`Despachado: ${nf(q)} ${plural(p.formato,q)} a ${f.cliente.trim()}`);
+ speakIf(`${res?'Pedido reservado':'Despacho registrado'}. Quedan ${nf(stockDe(p.id))} ${plural(p.formato,stockDe(p.id))} de ${p.nombre}.`);return true}
 function openAdj(kind,id){const isP=kind==='p';const x=isP?P(id):I(id);if(!x)return;const actual=isP?stockDe(id):Number(x.cantidad||0);
  modal('Ajustar '+esc(x.nombre),`<form id="af"><p>Stock actual: <b>${nfx(actual,2)} ${esc(isP?plural(x.formato,actual):x.unidad)}</b></p><div class="fgrid">${fld('Nuevo stock contado',`<input name="nuevo" inputmode="decimal" value="${actual}">`)}${fld('Motivo',`<select name="motivo">${['Conteo físico','Rotura o contaminación','Uso interno','Control de calidad','Otro'].map(m=>opt(m,m,'')).join('')}</select>`)}</div></form>`,`<button class="btn ghost" data-act="mclose">Cancelar</button><button class="btn" data-act="adj-save" data-kind="${kind}" data-id="${esc(id)}">Guardar ajuste</button>`)}
 async function saveAdj(kind,id){const d=Object.fromEntries(new FormData($('#af')));const nv=num(d.nuevo);if(!(nv>=0)){toast('Cantidad no válida','bad');return}closeModal();
@@ -506,7 +560,12 @@ async function fileSave({filename,data}){const ext=filename.split('.').pop().toL
  modal('Archivo listo',`<p><b>${esc(filename)}</b> · ${nfx(blob.size/1024,0)} KB</p><p class="muted">Guárdalo en el teléfono o compártelo directo por WhatsApp o correo.</p>`,`${share?'<button class="btn amber" data-act="file-share">Compartir</button>':''}<button class="btn" data-act="file-dl">Descargar</button>`);return{status:'saved'}}
 function fileDl(){if(!LASTFILE)return;const u=URL.createObjectURL(LASTFILE.blob);const a=document.createElement('a');a.href=u;a.download=LASTFILE.filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);toast('Descargado: '+LASTFILE.filename);closeModal()}
 function fileShare(){if(!LASTFILE)return;const f=new File([LASTFILE.blob],LASTFILE.filename,{type:LASTFILE.type});navigator.share({files:[f],title:LASTFILE.filename}).then(()=>closeModal()).catch(()=>{})}
-function loginHTML(){return`<div class="login card"><img src="${esc(S.logo||DEFLOGO)}" alt=""><h1>Minilab Stock</h1><p class="muted">${esc(S.perfil.empresa||'Minilab TNT Osorno')}</p><form id="lform"><label class="f">Correo<input name="email" type="email" autocomplete="username" required></label><label class="f">Contraseña<input name="pass" type="password" autocomplete="current-password" required></label><button class="btn" type="submit">Ingresar</button><button type="button" class="btn ghost" data-act="reset-pass">Olvidé mi contraseña</button><p id="lerr" class="alert bad" hidden></p></form></div>`}
+let LGNEW=false;
+function equipoHTML(){const L=Store.lab;if(Store.mode!=='nube'||!L||!Store.user)return'';const me=Store.user.uid,adm=Store.rol==='admin',M=Object.entries(L.miembros||{}),RL={admin:'Administración',editor:'Puede editar',ver:'Solo ver'};
+ const mem=new Set(M.map(([,m])=>m.email));const inv=(L.invitados||[]).filter(x=>!mem.has(x.email));
+ return`<h2 style="margin-top:24px">Equipo del laboratorio</h2><p class="muted small">Todos trabajan sobre el mismo stock. Cada movimiento queda con el nombre de quien lo hizo y cada persona tiene su propio perfil y color.</p><div class="tm">${M.map(([id,m])=>`<div class="tmr"><div><b>${esc(m.nombre||m.email)}</b>${id===me?' <span class="chip n">Tú</span>':''}<div class="small muted">${esc(m.email)}</div></div>${adm&&id!==me?`<select data-rol="${esc(id)}" aria-label="Permiso">${['editor','ver','admin'].map(r=>opt(r,RL[r],m.rol)).join('')}</select><button class="icb" data-act="team-remove" data-id="${esc(id)}" aria-label="Quitar del equipo">×</button>`:`<span class="small muted">${RL[m.rol]||''}</span>`}</div>`).join('')}${inv.map(x=>`<div class="tmr"><div><b>${esc(x.nombre||x.email)}</b> <span class="chip warn">Invitada/o</span><div class="small muted">${esc(x.email)} · falta que cree su cuenta</div></div>${adm?`<button class="icb" data-act="team-revoke" data-id="${esc(x.email)}" aria-label="Quitar invitación">×</button>`:''}</div>`).join('')}</div>
+ ${adm?`<div class="fgrid" style="margin-top:12px">${fld('Nombre',`<input id="tn" placeholder="Ej: Valentina">`)}${fld('Correo',`<input id="te" type="email" autocapitalize="none" placeholder="correo@ejemplo.cl">`)}${fld('Permiso',`<select id="tr">${opt('editor','Puede editar','editor')}${opt('ver','Solo ver','editor')}</select>`)}</div><div class="row" style="margin-top:8px"><button class="btn" data-act="team-invite">Invitar</button></div><p class="small muted">Después de invitar, esa persona abre la app, toca «Me invitaron: crear mi cuenta» y usa ese mismo correo.</p>`:''}`}
+function loginHTML(){return`<div class="login card"><img src="${esc(S.logo||DEFLOGO)}" alt=""><h1>Minilab Stock</h1><p class="muted">${esc(S.perfil.empresa||'Minilab TNT Osorno')}</p><form id="lform"><label class="f">Correo<input name="email" type="email" autocomplete="username" autocapitalize="none" required></label><label class="f">Contraseña${LGNEW?' (mínimo 6 caracteres)':''}<input name="pass" type="password" autocomplete="${LGNEW?'new-password':'current-password'}" minlength="${LGNEW?6:1}" required></label><button class="btn" type="submit">${LGNEW?'Crear cuenta':'Ingresar'}</button><button type="button" class="btn ghost" data-act="login-toggle">${LGNEW?'Ya tengo cuenta: ingresar':'Me invitaron: crear mi cuenta'}</button>${LGNEW?'<p class="small muted">Usa el mismo correo con el que te invitaron.</p>':'<button type="button" class="btn ghost" data-act="reset-pass">Olvidé mi contraseña</button>'}<p id="lerr" class="alert bad" hidden></p></form></div>`}
 function wireDict(){if(!DICT)return;let base='';
  DICT.onPartial(({text})=>{$('#vtext').value=(base+' '+text).trim()});
  DICT.onFinal(({text})=>{base=(base+' '+text).trim();$('#vtext').value=base});
@@ -719,13 +778,24 @@ document.addEventListener('input',e=>{const el=e.target.closest('[data-f]');if(!
  if(g==='calc'){calcRes();return}
  if(g==='exp')return;
  clearTimeout(toastT);toastT=setTimeout(()=>{const pos=el.selectionStart;render();const n=document.querySelector(`[data-f="${el.dataset.f}"]`);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(x){}}},el.tagName==='SELECT'||el.type==='month'?0:220)});
-document.addEventListener('change',e=>{if(e.target.id==='logoin'&&e.target.files[0])setLogo(e.target.files[0]);if(e.target.id==='fotoin'&&e.target.files[0])setFoto(e.target.files[0]);if((e.target.id==='scancam'||e.target.id==='scangal')&&e.target.files[0])runScan(e.target.files[0]);if(e.target.id==='restore'&&e.target.files[0])restore(e.target.files[0])});
-document.addEventListener('submit',e=>{if(e.target.id==='lform'){e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const er=$('#lerr');er.hidden=true;const b=e.target.querySelector('[type=submit]');b.disabled=true;b.textContent='Ingresando…';Store.fu.signInWithEmailAndPassword(Store.auth,d.email.trim(),d.pass).catch(x=>{b.disabled=false;b.textContent='Ingresar';er.hidden=false;er.textContent=/network/.test(x&&x.code)?'Sin conexión. Revisa tu señal e intenta de nuevo.':'Correo o contraseña incorrectos.'});return}
- if(e.target.id==='pform'){e.preventDefault();const d=Object.fromEntries(new FormData(e.target));Store.cfg('perfil',{...S.perfil,...d,merma:num(d.merma)||0,vel:num(d.vel)||1});toast('Perfil guardado');render()}else e.preventDefault()});
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.rol){Store.setRol(e.target.dataset.rol,e.target.value).then(()=>toast('Permiso actualizado')).catch(()=>toast('No se pudo cambiar el permiso','bad'));return}if(e.target.id==='logoin'&&e.target.files[0])setLogo(e.target.files[0]);if(e.target.id==='fotoin'&&e.target.files[0])setFoto(e.target.files[0]);if((e.target.id==='scancam'||e.target.id==='scangal')&&e.target.files[0])runScan(e.target.files[0]);if(e.target.id==='restore'&&e.target.files[0])restore(e.target.files[0])});
+addEventListener('unhandledrejection',e=>{if(e.reason&&e.reason.message==='ro')e.preventDefault()});
+document.addEventListener('submit',e=>{if(e.target.id==='lform'){e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const er=$('#lerr');er.hidden=true;const b=e.target.querySelector('[type=submit]');b.disabled=true;b.textContent='Ingresando…';(LGNEW?Store.fu.createUserWithEmailAndPassword(Store.auth,d.email.trim(),d.pass):Store.fu.signInWithEmailAndPassword(Store.auth,d.email.trim(),d.pass)).catch(x=>{b.disabled=false;b.textContent=LGNEW?'Crear cuenta':'Ingresar';er.hidden=false;const c=x&&x.code||'';er.textContent=/network/.test(c)?'Sin conexión. Revisa tu señal e intenta de nuevo.':c==='auth/email-already-in-use'?'Ese correo ya tiene cuenta. Toca «Ya tengo cuenta» e ingresa con tu contraseña.':c==='auth/weak-password'?'La contraseña debe tener al menos 6 caracteres.':c==='auth/invalid-email'?'Revisa que el correo esté bien escrito.':LGNEW?'No se pudo crear la cuenta. Intenta de nuevo.':'Correo o contraseña incorrectos.'});return}
+ if(e.target.id==='pform'){e.preventDefault();const d=Object.fromEntries(new FormData(e.target));Store.cfg('perfil',{...S.perfil,...d,merma:num(d.merma)||0,vel:num(d.vel)||1});Store.syncDatos();toast('Perfil guardado');render()}else e.preventDefault()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#modal').hidden)closeModal();else if(!$('#vsheet').hidden)$('#vsheet').hidden=true}if(e.key==='Enter'&&e.target.id==='vtext'&&!e.shiftKey){e.preventDefault();runCmd(e.target.value)}});
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=b.dataset.id;
  switch(a){
+ case 'login-toggle':LGNEW=!LGNEW;render();break;
+ case 'lab-create':b.disabled=true;b.textContent='Creando…';Store.createLab().catch(x=>{b.disabled=false;b.textContent='Crear laboratorio con mis datos';toast('No se pudo crear ('+(x&&x.code||'error')+'). Revisa que las reglas de Firebase estén publicadas.','bad')});break;
+ case 'lab-retry':closeModal();Store.boot(Store.user);break;
+ case 'team-invite':{const n=($('#tn').value||'').trim(),em=($('#te').value||'').trim().toLowerCase(),r=$('#tr').value;if(!n||!/^\S+@\S+\.\S+$/.test(em)){toast('Escribe el nombre y un correo válido','bad');break}
+  Store.invite(n,em,r).then(()=>{toast('Invitación guardada. Avísale que cree su cuenta con '+em);render()}).catch(x=>toast('No se pudo invitar ('+(x&&x.code||'error')+')','bad'));break}
+ case 'team-revoke':Store.revoke(id).then(()=>{toast('Invitación quitada');render()});break;
+ case 'team-remove':{const m=(Store.lab.miembros||{})[id];confirmBox('Quitar del equipo',`<p>${esc(m?m.nombre||m.email:'Esta persona')} dejará de ver y editar el stock. Lo que ya registró se mantiene.</p>`,'Quitar',()=>Store.removeMember(id).then(()=>toast('Persona quitada del equipo')));break}
+ case 'res-desp':{const m=S.movs.find(x=>x.id===id);if(!m)break;confirmBox('Despachar pedido',`<p>${nf(m.cantidad)} u de <b>${esc(m.producto)}</b> para <b>${esc(m.cliente)}</b>. Ya estaban descontadas del stock; quedará registrado como despachado hoy.</p>`,'Despachar',async()=>{await Store.put('movs',{...m,tipo:'despacho',estado:'despachado',fechaReserva:m.fecha,fecha:today()+'T'+nowTime(),detalle:[m.detalle,'Reservado el '+fdate((m.fecha||'').slice(0,10))].filter(Boolean).join(' · '),usuario:S.perfil.nombre,reservadoPor:m.usuario||''});toast(`Despachado: ${nf(m.cantidad)} u a ${m.cliente}`);render()});break}
+ case 'res-cancel':{const m=S.movs.find(x=>x.id===id);if(!m)break;confirmBox('Cancelar pedido',`<p>Se devuelven al stock ${nf(m.cantidad)} u de <b>${esc(m.producto)}</b> reservadas para <b>${esc(m.cliente)}</b>.</p>`,'Cancelar pedido',async()=>{for(const x of m.lotes||[]){const l=S.lotes.find(y=>y.id===x.loteId);if(l)await Store.put('lotes',{...l,restante:R(Number(l.restante)+Number(x.cant),2)})}await Store.put('movs',{...m,estado:'cancelado',anulado:true,detalle:[m.detalle,'Pedido cancelado'].filter(Boolean).join(' · ')});toast('Pedido cancelado: unidades devueltas al stock');render()});break}
+ case 'desp-res':{const d=Object.fromEntries(new FormData($('#df')));doDesp({...d,pid:id},true).then(ok=>{if(ok){closeModal();render()}});break}
  case 'voice':openVoice();break;
  case 'bell':openBell();break;
  case 'notif-go':{const g=b.dataset.go;closeModal();location.hash=g;break}

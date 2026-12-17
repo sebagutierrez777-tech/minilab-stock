@@ -1,9 +1,54 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Cada usuaria solo puede leer y escribir sus propios datos.
+
+    function signedIn() { return request.auth != null; }
+    function lab(labId) { return get(/databases/$(database)/documents/labs/$(labId)); }
+    function isMember(labId) { return signedIn() && (request.auth.uid in lab(labId).data.miembros); }
+    function rolDe(labId) { return lab(labId).data.miembros[request.auth.uid].rol; }
+    function isAdmin(labId) { return isMember(labId) && rolDe(labId) == 'admin'; }
+    function canEdit(labId) { return isMember(labId) && (rolDe(labId) == 'admin' || rolDe(labId) == 'editor'); }
+    function myEmail() { return request.auth.token.email.lower(); }
+
+    // Datos y perfil propios (también los datos antiguos, de antes del laboratorio compartido)
     match /u/{uid}/{document=**} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Puntero: a qué laboratorio pertenece cada persona
+    match /usuarios/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Invitaciones (el id es el correo en minúsculas)
+    match /invitaciones/{em} {
+      allow read: if signedIn() && (myEmail() == em || isAdmin(resource.data.labId));
+      allow create, update: if signedIn() && isAdmin(request.resource.data.labId);
+      allow delete: if signedIn() && (myEmail() == em || isAdmin(resource.data.labId));
+    }
+
+    // Laboratorio compartido
+    match /labs/{labId} {
+      allow read: if isMember(labId);
+      // Crear: la persona queda como única administradora
+      allow create: if signedIn()
+        && request.resource.data.miembros.keys().hasOnly([request.auth.uid])
+        && request.resource.data.miembros[request.auth.uid].rol == 'admin';
+      // Administración edita todo; una persona invitada solo puede agregarse a sí misma con el rol de su invitación
+      allow update: if isAdmin(labId) || (
+        signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['miembros'])
+        && request.resource.data.miembros.diff(resource.data.miembros).affectedKeys().hasOnly([request.auth.uid])
+        && exists(/databases/$(database)/documents/invitaciones/$(myEmail()))
+        && get(/databases/$(database)/documents/invitaciones/$(myEmail())).data.labId == labId
+        && request.resource.data.miembros[request.auth.uid].rol == get(/databases/$(database)/documents/invitaciones/$(myEmail())).data.rol
+      );
+      allow delete: if false;
+
+      match /{document=**} {
+        allow read: if isMember(labId);
+        allow write: if canEdit(labId);
+      }
     }
   }
 }
