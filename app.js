@@ -142,7 +142,7 @@ put(col,obj){if(this.mode==='cache')return this.ready.then(()=>this.put(col,obj)
 };
 let fxOk=false;function logoState(m){const w=$('.lgw');if(!w)return;w.classList.toggle('sync',m===''||m==='lento');w.classList.toggle('done',m==='ok'||m==='local');w.classList.toggle('err',m==='err')}
 function logoPulse(){const w=$('.lgw');if(!w)return;w.classList.add('pulse');clearTimeout(logoPulse.t);logoPulse.t=setTimeout(()=>w.classList.remove('pulse'),1000)}
-function setSync(m){logoState(m);if(m==='ok'&&!fxOk){fxOk=true;setTimeout(()=>FX.run($('#main')),220)}const el=$('#sync');el.className='sync'+(m==='ok'?' ok':m==='err'?' err':'');el.querySelector('span').textContent={ok:'Guardado en la nube',local:'Guardado en el teléfono',lento:'Sin señal: sincroniza después',err:'Sin conexión con la nube'}[m]||'Conectando…'}
+function setSync(m){logoState(m);if(m==='ok'&&!fxOk){fxOk=true}const el=$('#sync');el.className='sync'+(m==='ok'?' ok':m==='err'?' err':'');el.querySelector('span').textContent={ok:'Guardado en la nube',local:'Guardado en el teléfono',lento:'Sin señal: sincroniza después',err:'Sin conexión con la nube'}[m]||'Conectando…'}
 const THEMES=[
  {id:'lab',n:'Laboratorio',c:'#0e7c86',l:'#0a5f67',d:'#5cc4cc',s:'#eef7f6',sd:'#16292b'},
  {id:'azul',n:'Azul clínico',c:'#1f6fb5',l:'#164f85',d:'#7fb8ee',s:'#eef4fb',sd:'#15222f'},
@@ -261,12 +261,13 @@ const F={desp:{},elab:{pid:'',n:'',vol:'',merma:'',fecha:today(),lote:'',vence:'
 let chartMode='p',pending=false,chartRO=null;
 function navHTML(mobile){const items=mobile?[...NAV.slice(0,4),['mas','Más','grid']]:NAV;const more=['historial','calculadora','exportar','perfil','mas'];
  return items.map(([k,l,i])=>`<a href="#${k}" class="${cur===k||(mobile&&k==='mas'&&more.includes(cur))?'on':''}">${ic(i)}<span>${l}</span></a>`).join('')}
-function schedule(){const a=document.activeElement;if(a&&$('#main').contains(a)&&a.matches('input,select,textarea')){pending=true;return}render()}
+function schedule(){clearTimeout(schT);schT=setTimeout(()=>{const a=document.activeElement;if(a&&$('#main').contains(a)&&a.matches('input,select,textarea')){pending=true;return}render()},90)}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pending){const a=document.activeElement;if(!(a&&$('#main').contains(a)&&a.matches('input,select,textarea'))){pending=false;render()}}},150));
 function render(){if(Store.mode==='nube')saveCacheSoon();pending=false;document.body.classList.toggle('nolog',Store.mode==='login');if(Store.mode==='login'){$('#main').innerHTML=loginHTML();return}$('#side').innerHTML=navHTML(false);$('#bnav').innerHTML=navHTML(true);
- const v=VIEWS[cur]||VIEWS.inicio;$('#main').innerHTML=v();after()}
+ const v=VIEWS[cur]||VIEWS.inicio;const h=v(),mm=$('#main');if(h===lastHTML&&mm.firstChild){return}lastHTML=h;if(!forceAnim)mm.classList.remove('enter');forceAnim=false;mm.innerHTML=h;after()}
+let lastHTML='',forceAnim=false,schT=0;
 let routed=false;
-function route(){const h=(location.hash||'').slice(1);const dm=/^(lote|mov)-(.+)$/.exec(h);const go=(anim)=>{cur=dm?(dm[1]==='lote'?'stock':'historial'):VIEWS[h]?h:'inicio';render();window.scrollTo(0,0);const m=$('#main');m.classList.remove('enter');if(anim){void m.offsetWidth;m.classList.add('enter')}FX.run(m);if(dm)deepOpen(dm[1],dm[2])};
+function route(){const h=(location.hash||'').slice(1);const dm=/^(lote|mov)-(.+)$/.exec(h);const go=(anim)=>{cur=dm?(dm[1]==='lote'?'stock':'historial'):VIEWS[h]?h:'inicio';lastHTML='';forceAnim=!!anim;render();window.scrollTo(0,0);const m=$('#main');m.classList.remove('enter');if(anim){void m.offsetWidth;m.classList.add('enter')}FX.run(m);if(dm)deepOpen(dm[1],dm[2])};
  if(routed&&document.startViewTransition&&!matchMedia('(prefers-reduced-motion:reduce)').matches){try{document.startViewTransition(()=>go(false))}catch(e){go(true)}}else go(true);routed=true}
 window.addEventListener('hashchange',route);
 function after(){updateBell();if(FX.want){FX.want=false;FX.run($('#main'))}const on=document.querySelector('.chips .on');if(on){const c=on.parentElement;c.style.scrollBehavior='auto';c.scrollLeft=on.offsetLeft-(c.clientWidth-on.offsetWidth)/2;c.style.scrollBehavior=''}if(chartRO){chartRO.disconnect();chartRO=null}const box=$('#chart');if(box){chartRO=new ResizeObserver(drawChart);chartRO.observe(box)}}
