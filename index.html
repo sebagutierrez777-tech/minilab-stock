@@ -283,6 +283,14 @@ body{transition:background-color .35s ease,color .35s ease}
 .gck{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}.gck input{width:20px;height:20px;flex:none}
 .wx{display:none}.legal{text-align:center;font-size:11.5px;color:var(--mute);padding:14px 16px calc(86px + env(safe-area-inset-bottom));border-top:1px solid var(--line);line-height:1.45}
 @media(min-width:900px){.wx{display:flex;align-items:center;gap:6px;font-size:12px;line-height:1.1;margin-left:auto;margin-right:12px;padding:4px 10px 4px 8px;border-radius:999px;background:rgba(255,255,255,.13);white-space:nowrap}.wx[hidden]{display:none}.wx svg{width:20px;height:20px;flex:none}.wx b{font:600 13px var(--fb)}.wx small{opacity:.8;font-size:10.5px;display:block}.legal{padding-bottom:18px}}
+.hbtn.pcb{display:none}.frase{font-size:13.5px;color:var(--mute);font-style:italic;margin-top:4px!important}
+@media(min-width:900px){.hbtn.pcb{display:grid}.hbtn.pcb[hidden]{display:none}}
+#wx[data-act]{cursor:pointer;transition:background .2s}#wx[data-act]:hover{background:rgba(255,255,255,.24)}
+.wxs{position:relative;height:170px;border-radius:16px;overflow:hidden;color:#fff;background:linear-gradient(160deg,#4a90c2,#8fc3e6)}.wxs canvas{position:absolute;inset:0;width:100%;height:100%}
+.wx-rain{background:linear-gradient(160deg,#4b5d78,#8497b0)}.wx-storm{background:linear-gradient(160deg,#272c40,#525a78)}.wx-snow{background:linear-gradient(160deg,#7f95b3,#c9d6e6)}.wx-fog{background:linear-gradient(160deg,#8e9aa5,#c3ccd3)}.wx-cloud{background:linear-gradient(160deg,#6f8fae,#a9bfd3)}.wx-sun{background:linear-gradient(160deg,#2f86d1,#7cc4f2)}.wx-night,.wx-pnight{background:linear-gradient(160deg,#0f1b3d,#2b3d6b)}
+.wxi{position:absolute;left:18px;bottom:14px;display:flex;align-items:center;gap:10px;text-shadow:0 1px 8px rgba(0,0,0,.3)}.wxi svg{width:38px;height:38px}.wxi b{font:700 46px/1 Outfit,sans-serif}.wxi span{font-size:15px;font-weight:500}
+.wxg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.wxg div{background:var(--soft);border-radius:12px;padding:10px 12px}.wxg small{display:block;font-size:12px;color:var(--mute)}.wxg b{font:600 17px Outfit,sans-serif}
+.wxd{display:grid;grid-template-columns:1fr 28px 44px 70px;align-items:center;gap:8px;padding:8px 2px;border-top:1px solid var(--line);font-size:14px}.wxd i{display:block}.wxd svg{width:22px;height:22px;stroke:var(--teal2)}.wxd em{font-style:normal;color:var(--mute);font-size:12.5px}.wxd b{text-align:right}.wxd small{color:var(--mute);font-weight:500;font-size:13px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -294,6 +302,7 @@ body{transition:background-color .35s ease,color .35s ease}
  <div class="sync" id="sync"><i></i><span>Conectando…</span></div>
  <button class="hbtn" id="instb" data-act="install" title="Instalar app" aria-label="Instalar app" hidden></button>
  <button class="hbtn" id="spk" data-act="stop-voice" title="Detener audio" aria-label="Detener audio" hidden></button>
+ <button class="hbtn pcb" id="themeb" data-act="tema" hidden></button>
  <button class="hbtn bell" id="bellb" data-act="bell" title="Avisos" aria-label="Avisos" hidden></button>
  <button class="hbtn mic" data-act="voice" title="Asistente de voz" aria-label="Asistente de voz" id="micb"></button>
 </div></header>

@@ -266,11 +266,16 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(pending){const a=doc
 function render(){if(Store.mode==='nube')saveCacheSoon();pending=false;document.body.classList.toggle('nolog',Store.mode==='login');if(Store.mode==='login'){$('#main').innerHTML=loginHTML();return}$('#side').innerHTML=navHTML(false);$('#bnav').innerHTML=navHTML(true);
  const v=VIEWS[cur]||VIEWS.inicio;const h=v(),mm=$('#main');if(h===lastHTML&&mm.firstChild){return}lastHTML=h;if(!forceAnim)mm.classList.remove('enter');forceAnim=false;mm.innerHTML=h;after()}
 let lastHTML='',forceAnim=false,schT=0;
+const PHR=['¿En qué quedamos? Retomemos donde lo dejaste.','¿Te puedo ayudar en algo?','Volvamos al trabajo cuando quieras.','Revisemos juntos el stock de hoy.','¿Empezamos con una elaboración o un despacho?','Un buen registro hoy ahorra tiempo mañana.','Cada lote bien registrado es trazabilidad asegurada.','Orden y precisión: así se trabaja mejor.','¿Hay algo pendiente por despachar?','Aquí estoy para lo que necesites.'];
+let phrI=Math.floor(Math.random()*PHR.length);
+function isDark(){const m=S.perfil.modo;return m==='oscuro'||(m!=='claro'&&matchMedia('(prefers-color-scheme: dark)').matches)}
+function updTheme(){const b=$('#themeb');if(!b)return;b.hidden=Store.mode==='login';const d=isDark();b.title=d?'Cambiar a modo claro':'Cambiar a modo oscuro';b.setAttribute('aria-label',b.title);b.innerHTML=d?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>':'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>'}
+
 let routed=false;
-function route(){const h=(location.hash||'').slice(1);const dm=/^(lote|mov)-(.+)$/.exec(h);const go=(anim)=>{cur=dm?(dm[1]==='lote'?'stock':'historial'):VIEWS[h]?h:'inicio';lastHTML='';forceAnim=!!anim;render();window.scrollTo(0,0);const m=$('#main');m.classList.remove('enter');if(anim){void m.offsetWidth;m.classList.add('enter')}FX.run(m);if(dm)deepOpen(dm[1],dm[2])};
+function route(){const h=(location.hash||'').slice(1);const dm=/^(lote|mov)-(.+)$/.exec(h);const go=(anim)=>{cur=dm?(dm[1]==='lote'?'stock':'historial'):VIEWS[h]?h:'inicio';lastHTML='';forceAnim=!!anim;if(anim&&(VIEWS[h]?h:'inicio')==='inicio')phrI++;render();window.scrollTo(0,0);const m=$('#main');m.classList.remove('enter');if(anim){void m.offsetWidth;m.classList.add('enter')}FX.run(m);if(dm)deepOpen(dm[1],dm[2])};
  if(routed&&document.startViewTransition&&!matchMedia('(prefers-reduced-motion:reduce)').matches){try{document.startViewTransition(()=>go(false))}catch(e){go(true)}}else go(true);routed=true}
 window.addEventListener('hashchange',route);
-function after(){updateBell();if(FX.want){FX.want=false;FX.run($('#main'))}const on=document.querySelector('.chips .on');if(on){const c=on.parentElement;c.style.scrollBehavior='auto';c.scrollLeft=on.offsetLeft-(c.clientWidth-on.offsetWidth)/2;c.style.scrollBehavior=''}if(chartRO){chartRO.disconnect();chartRO=null}const box=$('#chart');if(box){chartRO=new ResizeObserver(drawChart);chartRO.observe(box)}}
+function after(){updateBell();updTheme();if(FX.want){FX.want=false;FX.run($('#main'))}const on=document.querySelector('.chips .on');if(on){const c=on.parentElement;c.style.scrollBehavior='auto';c.scrollLeft=on.offsetLeft-(c.clientWidth-on.offsetWidth)/2;c.style.scrollBehavior=''}if(chartRO){chartRO.disconnect();chartRO=null}const box=$('#chart');if(box){chartRO=new ResizeObserver(drawChart);chartRO.observe(box)}}
 const opt=(v,l,sel)=>`<option value="${esc(v)}"${String(v)===String(sel)?' selected':''}>${esc(l)}</option>`;
 const fld=(lab,html,cls='')=>`<label class="f ${cls}">${lab}${html}</label>`;
 const inp=(f,val,attrs='')=>`<input data-f="${f}" value="${esc(val)}" ${attrs}>`;
@@ -362,11 +367,11 @@ inicio(){
  const top={};movsOk().filter(m=>m.tipo==='elaboracion'&&(m.fecha||'').startsWith(mesKey())).forEach(m=>{top[m.productoId]=(top[m.productoId]||0)+Number(m.cantidad)});
  const topA=Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,5);const tmax=topA.length?topA[0][1]:1;
  const last=S.movs.slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).slice(0,6);
- const hoy=new Date().toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'});
+ const hoy=new Date().toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'});const fr=PHR[phrI%PHR.length];
  if(!S.productos.length)return`<div class="hello"><div><p class="muted">${esc(hoy)}</p><h1>Hola, ${esc(S.perfil.nombre)}</h1></div></div>
  <div class="card empty"><div class="dish" style="--c:#e0457b;margin:0 auto 14px;width:72px;height:72px"></div><h2>Tu laboratorio está listo para empezar</h2><p>Carga el catálogo base con los agares, caldos y aguas peptonadas más usados y ajusta las cantidades según la etiqueta de tus marcas, o crea tus productos desde cero.</p>
  <div class="row" style="justify-content:center"><button class="btn" data-act="seed">Cargar catálogo base</button><button class="btn ghost" data-act="prod-new">Crear producto</button></div></div>`;
- return`<section class="hello"><div class="row" style="flex-wrap:nowrap;align-items:center;gap:14px">${avatarHTML('sm')}<div><p class="muted">${esc(hoy)}</p><h1>Hola, ${esc(S.perfil.nombre)}</h1><p>${al.length?`<b>${al.length} ${al.length===1?'aviso necesita':'avisos necesitan'} tu atención.</b>`:'Todo el stock está sobre el mínimo.'} Tienes ${nf(units)} unidades en stock.</p></div></div>
+ return`<section class="hello"><div class="row" style="flex-wrap:nowrap;align-items:center;gap:14px">${avatarHTML('sm')}<div><p class="muted">${esc(hoy)}</p><h1>Hola, ${esc(S.perfil.nombre)}</h1><p>${al.length?`<b>${al.length} ${al.length===1?'aviso necesita':'avisos necesitan'} tu atención.</b>`:'Todo el stock está sobre el mínimo.'} Tienes ${nf(units)} unidades en stock.</p><p class="frase">${esc(fr)}</p></div></div>
  <div class="row"><button class="btn ghost" data-act="speak-resumen">${ic('spk')} Escuchar resumen</button><a class="btn" href="#elaborar">${ic('flask')} Elaborar</a></div></section>
  <div class="kpis">
   <div class="kpi hero"><span>Elaborado en ${esc(mv.lab)}</span><b>${nf(mv.prod)}</b><small>${ch===null?'unidades · primer mes con producción':'unidades · '+(ch>=0?'▲ ':'▼ ')+Math.abs(ch)+'% vs. '+esc(mp.lab)}</small></div>
@@ -948,6 +953,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'scat':F.stock.cat=b.dataset.v;render();break;
  case 'fuente':Store.cfg('perfil',{...S.perfil,fuente:b.dataset.id});render();break;
  case 'theme':Store.cfg('perfil',{...S.perfil,tema:id});render();break;
+ case 'wx':WX.open();break;
+ case 'tema':Store.cfg('perfil',{...S.perfil,modo:isDark()?'claro':'oscuro'});render();break;
  case 'modo':Store.cfg('perfil',{...S.perfil,modo:b.dataset.v==='auto'?'':b.dataset.v});render();break;
  case 'file-dl':fileDl();break;
  case 'file-share':fileShare();break;
@@ -985,10 +992,32 @@ const WX={k:'minilab.wx',
   if(c>=51)return `<svg viewBox="0 0 24 24" ${st}>${cl.replace('18h10','15h10').replace('7 9.5','7 6.5')}<path d="M8 18l-1 2.5M12 18l-1 2.5M16 18l-1 2.5"/></svg>`;
   return `<svg viewBox="0 0 24 24" ${st}>${cl}</svg>`},
  txt(c){return c===0?'Despejado':c<=2?'Poco nublado':c===3?'Nublado':c<=48?'Neblina':c<=57?'Llovizna':c<=67?'Lluvia':c<=77?'Nieve':c<=82?'Chubascos':c>=95?'Tormenta':'Nieve'},
- show(w){const el=$('#wx');if(!el||!w)return;el.innerHTML=this.ico(w.c,w.d)+`<div><b>${Math.round(w.t)}°C</b><small>Osorno · ${this.txt(w.c)}</small></div>`;el.hidden=false},
+ show(w){const el=$('#wx');if(!el||!w)return;this.w=w;el.innerHTML=this.ico(w.c,w.d)+`<div><b>${Math.round(w.t)}°C</b><small>Osorno · ${this.txt(w.c)}</small></div>`;el.hidden=false;el.setAttribute('data-act','wx');el.setAttribute('role','button');el.tabIndex=0},
+ kind(c,d){return c>=95?'storm':(c>=71&&c<=77)||c===85||c===86?'snow':(c>=51&&c<=67)||(c>=80&&c<=82)?'rain':c===45||c===48?'fog':c===3?'cloud':c<=2?(d?(c===0?'sun':'psun'):(c===0?'night':'pnight')):'cloud'},
+ dia(i){const f=new Date();f.setDate(f.getDate()+i);return i===0?'Hoy':i===1?'Mañana':f.toLocaleDateString('es-CL',{weekday:'long'}).replace(/^./,x=>x.toUpperCase())},
+ open(){const w=this.w;if(!w)return;const k=this.kind(w.c,w.d);
+  const dl=(w.dd||[]).map((x,i)=>`<div class="wxd"><span>${this.dia(i)}</span><i>${this.ico(x.c,true)}</i><em>${Math.round(x.p)}%</em><b>${Math.round(x.mx)}° <small>${Math.round(x.mn)}°</small></b></div>`).join('');
+  modal('Tiempo en Osorno',`<div class="wxs wx-${k}"><canvas id="wxc"></canvas><div class="wxi"><div>${this.ico(w.c,w.d)}</div><b>${Math.round(w.t)}°</b><span>${this.txt(w.c)}</span></div></div>
+  <div class="wxg"><div><small>Sensación</small><b>${w.ap!=null?Math.round(w.ap)+'°':'—'}</b></div><div><small>Humedad</small><b>${w.h!=null?Math.round(w.h)+'%':'—'}</b></div><div><small>Viento</small><b>${w.v!=null?Math.round(w.v)+' km/h':'—'}</b></div></div>
+  ${dl?`<div class="wxl">${dl}</div>`:''}<p class="muted" style="font-size:11.5px;margin:10px 0 0">Datos: Open-Meteo · actualizado ${new Date(w.at).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}</p>`,'<button class="btn" data-act="mclose">Cerrar</button>');
+  this.anim(k)},
+ anim(k){const cv=$('#wxc');if(!cv)return;const box=cv.parentElement,W=cv.width=box.clientWidth,H=cv.height=box.clientHeight,x=cv.getContext('2d');const red=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const R=(a,b)=>a+Math.random()*(b-a);const N=k==='rain'?90:k==='storm'?130:k==='snow'?70:k==='night'||k==='pnight'?40:0;
+  const P=Array.from({length:N},()=>({x:R(0,W),y:R(0,H),v:R(k==='snow'?.5:9,k==='snow'?1.6:16),r:R(1,3),o:R(.3,1)}));
+  const C=Array.from({length:k==='sun'||k==='night'?1:k==='fog'?5:4},(_,i)=>({x:R(-40,W),y:R(10,H*.55),s:R(.7,1.4),v:R(.12,.4)}));
+  let t=0,fl=0;const cloud=(c,col)=>{x.fillStyle=col;x.beginPath();const r=22*c.s;x.arc(c.x,c.y,r,0,7);x.arc(c.x+r*1.1,c.y-r*.5,r*1.2,0,7);x.arc(c.x+r*2.3,c.y,r,0,7);x.rect(c.x,c.y,r*2.3,r);x.fill()};
+  const fr=()=>{if(!cv.isConnected)return;t++;x.clearRect(0,0,W,H);
+   if(k==='sun'||k==='psun'){const g=x.createRadialGradient(W*.78,H*.3,5,W*.78,H*.3,H*.9);g.addColorStop(0,'rgba(255,236,150,.95)');g.addColorStop(.25,'rgba(255,214,90,.45)');g.addColorStop(1,'rgba(255,214,90,0)');x.fillStyle=g;x.fillRect(0,0,W,H);x.save();x.translate(W*.78,H*.3);x.rotate(t*.004);x.strokeStyle='rgba(255,240,170,.55)';x.lineWidth=3;for(let i=0;i<12;i++){x.rotate(Math.PI/6);x.beginPath();x.moveTo(34,0);x.lineTo(54+Math.sin(t*.05+i)*6,0);x.stroke()}x.restore();x.fillStyle='#ffe27a';x.beginPath();x.arc(W*.78,H*.3,26,0,7);x.fill()}
+   if(k==='night'||k==='pnight'){P.forEach(p=>{x.fillStyle=`rgba(255,255,255,${.4+.6*Math.abs(Math.sin(t*.03+p.x))})`;x.fillRect(p.x,p.y%(H*.8),p.r*.8,p.r*.8)});x.fillStyle='#f3f0d6';x.beginPath();x.arc(W*.78,H*.3,22,0,7);x.fill();x.fillStyle='rgba(20,34,64,.9)';x.beginPath();x.arc(W*.78+9,H*.3-5,19,0,7);x.fill()}
+   const cc=k==='storm'?'rgba(60,66,90,.9)':k==='rain'?'rgba(120,135,160,.85)':k==='fog'?'rgba(230,236,240,.55)':k==='snow'?'rgba(225,232,242,.85)':'rgba(255,255,255,.85)';
+   if(k!=='sun'&&k!=='night')C.forEach(c=>{c.x+=c.v;if(c.x>W+80)c.x=-100;cloud(c,cc)});
+   if(k==='rain'||k==='storm'){x.strokeStyle='rgba(190,215,255,.7)';x.lineWidth=1.3;P.forEach(p=>{x.globalAlpha=p.o;x.beginPath();x.moveTo(p.x,p.y);x.lineTo(p.x-2,p.y+9);x.stroke();p.y+=p.v;p.x-=.6;if(p.y>H){p.y=-10;p.x=R(0,W)}});x.globalAlpha=1}
+   if(k==='storm'){if(fl<=0&&Math.random()<.008)fl=8;if(fl>0){x.fillStyle=`rgba(255,255,255,${fl/14})`;x.fillRect(0,0,W,H);fl--}}
+   if(k==='snow'){x.fillStyle='#fff';P.forEach(p=>{x.globalAlpha=p.o;x.beginPath();x.arc(p.x+Math.sin(t*.02+p.y*.05)*8,p.y,p.r,0,7);x.fill();p.y+=p.v;if(p.y>H){p.y=-5;p.x=R(0,W)}});x.globalAlpha=1}
+   if(!red)requestAnimationFrame(fr)};fr()},
  async load(){let c=null;try{c=JSON.parse(localStorage.getItem(this.k)||'null')}catch(e){}
   if(c)this.show(c);if(c&&Date.now()-c.at<9e5)return;
-  try{const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=-40.5742&longitude=-73.1347&current=temperature_2m,weather_code,is_day&timezone=America%2FSantiago');if(!r.ok)return;const j=(await r.json()).current;const w={t:j.temperature_2m,c:j.weather_code,d:j.is_day===1,at:Date.now()};try{localStorage.setItem(this.k,JSON.stringify(w))}catch(e){}this.show(w)}catch(e){}},
+  try{const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=-40.5742&longitude=-73.1347&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=4&timezone=America%2FSantiago');if(!r.ok)return;const J=await r.json(),j=J.current,dy=J.daily||{};const w={t:j.temperature_2m,ap:j.apparent_temperature,h:j.relative_humidity_2m,v:j.wind_speed_10m,c:j.weather_code,d:j.is_day===1,at:Date.now(),dd:(dy.time||[]).map((_,i)=>({c:dy.weather_code[i],mx:dy.temperature_2m_max[i],mn:dy.temperature_2m_min[i],p:dy.precipitation_probability_max[i]||0}))};try{localStorage.setItem(this.k,JSON.stringify(w))}catch(e){}this.show(w)}catch(e){}},
  start(){this.load();setInterval(()=>{if(!document.hidden)this.load()},9e5)}};
 FX.start();FX.splash();WX.start();
 Store.init();
