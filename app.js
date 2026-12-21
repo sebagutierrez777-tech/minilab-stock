@@ -974,6 +974,22 @@ window.addEventListener('appinstalled',()=>{INSTALL=null;$('#instb').hidden=true
 if('serviceWorker' in navigator&&location.protocol==='https:'){const had=!!navigator.serviceWorker.controller;let shown=false;
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||shown)return;shown=true;const d=document.createElement('div');d.className='snack';d.innerHTML='<span>Hay una versión nueva de Minilab Stock.</span><button>Actualizar</button>';d.querySelector('button').onclick=()=>location.reload();document.body.appendChild(d)});
  navigator.serviceWorker.register('sw.js').catch(()=>{})}
-FX.start();FX.splash();
+
+const WX={k:'minilab.wx',
+ ico(c,d){const st='fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';const cl='<path d="M7 18h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 9.5 4.25 4.25 0 0 0 7 18z"/>';
+  if(c===0)return d?`<svg viewBox="0 0 24 24" ${st}><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>`:`<svg viewBox="0 0 24 24" ${st}><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>`;
+  if(c<=2)return `<svg viewBox="0 0 24 24" ${st}><circle cx="9" cy="8" r="3"/><path d="M9 2.5v1M3.5 8h1M5.1 4.1l.7.7M7 20h9.5a3.5 3.5 0 0 0 .5-6.96A4.8 4.8 0 0 0 8 14a3 3 0 0 0-1 6z"/></svg>`;
+  if(c<=48)return `<svg viewBox="0 0 24 24" ${st}><path d="M4 9h16M6 13h12M8 17h8"/></svg>`;
+  if(c>=95)return `<svg viewBox="0 0 24 24" ${st}>${cl.replace('18h10','15h10').replace('7 9.5','7 6.5')}<path d="M12 14l-2 4h3l-2 4"/></svg>`;
+  if(c>=71&&c<=77||c>=85)return `<svg viewBox="0 0 24 24" ${st}><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/></svg>`;
+  if(c>=51)return `<svg viewBox="0 0 24 24" ${st}>${cl.replace('18h10','15h10').replace('7 9.5','7 6.5')}<path d="M8 18l-1 2.5M12 18l-1 2.5M16 18l-1 2.5"/></svg>`;
+  return `<svg viewBox="0 0 24 24" ${st}>${cl}</svg>`},
+ txt(c){return c===0?'Despejado':c<=2?'Poco nublado':c===3?'Nublado':c<=48?'Neblina':c<=57?'Llovizna':c<=67?'Lluvia':c<=77?'Nieve':c<=82?'Chubascos':c>=95?'Tormenta':'Nieve'},
+ show(w){const el=$('#wx');if(!el||!w)return;el.innerHTML=this.ico(w.c,w.d)+`<div><b>${Math.round(w.t)}°C</b><small>Osorno · ${this.txt(w.c)}</small></div>`;el.hidden=false},
+ async load(){let c=null;try{c=JSON.parse(localStorage.getItem(this.k)||'null')}catch(e){}
+  if(c)this.show(c);if(c&&Date.now()-c.at<9e5)return;
+  try{const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude=-40.5742&longitude=-73.1347&current=temperature_2m,weather_code,is_day&timezone=America%2FSantiago');if(!r.ok)return;const j=(await r.json()).current;const w={t:j.temperature_2m,c:j.weather_code,d:j.is_day===1,at:Date.now()};try{localStorage.setItem(this.k,JSON.stringify(w))}catch(e){}this.show(w)}catch(e){}},
+ start(){this.load();setInterval(()=>{if(!document.hidden)this.load()},9e5)}};
+FX.start();FX.splash();WX.start();
 Store.init();
 }
