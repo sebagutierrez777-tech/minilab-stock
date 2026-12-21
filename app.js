@@ -267,7 +267,7 @@ function render(){if(Store.mode==='nube')saveCacheSoon();pending=false;document.
  const v=VIEWS[cur]||VIEWS.inicio;const h=v(),mm=$('#main');if(h===lastHTML&&mm.firstChild){return}lastHTML=h;if(!forceAnim)mm.classList.remove('enter');forceAnim=false;mm.innerHTML=h;after()}
 let lastHTML='',forceAnim=false,schT=0;
 
-const APPV='26';
+const APPV='27';
 function openMenu(){const est=($('#sync span')||{}).textContent||'';const u=Store.user&&Store.user.email||'';const rol={admin:'Administración',editor:'Puede editar',ver:'Solo ver'}[Store.rol]||'';const lab=Store.lab&&Store.lab.nombre||'';
  modal('Minilab Stock',`<div class="mnu"><div class="mnh"><div class="mnl"></div><div><b>Minilab Stock</b><span>Minilab TNT Osorno</span></div></div>
  <div class="mnr"><span>Estado</span><b>${esc(est)}</b></div>${u?`<div class="mnr"><span>Sesión</span><b>${esc(u)}</b></div>`:''}${rol?`<div class="mnr"><span>Permiso</span><b>${esc(rol)}</b></div>`:''}${lab?`<div class="mnr"><span>Laboratorio</span><b>${esc(lab)}</b></div>`:''}<div class="mnr"><span>Versión</span><b>${APPV}</b></div></div>`,
@@ -839,6 +839,12 @@ const FX={want:true,played:false,
  drop(c){const t=c.currentTime+.03,m=c.createGain();m.gain.value=.44;const d=c.createDelay(.5);d.delayTime.value=.17;const f=c.createGain();f.gain.value=.32;const w=c.createGain();w.gain.value=.45;m.connect(c.destination);m.connect(d);d.connect(f);f.connect(d);d.connect(w);w.connect(c.destination);
   [[1,.5],[.7,.22]].forEach((v,i)=>{const s=t+i*.32,o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.setValueAtTime(820*v[0],s);o.frequency.exponentialRampToValueAtTime(280*v[0],s+.13);g.gain.setValueAtTime(.0001,s);g.gain.exponentialRampToValueAtTime(v[1],s+.012);g.gain.exponentialRampToValueAtTime(.0001,s+.28);o.connect(g);g.connect(m);o.start(s);o.stop(s+.32)});
   setTimeout(()=>{try{c.close()}catch(e){}},2600)},
+ ac:null,
+ ctx(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;try{if(!this.ac||this.ac.state==='closed')this.ac=new AC();return this.ac.state==='running'?this.ac:null}catch(e){return null}},
+ unlock(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;try{if(!this.ac||this.ac.state==='closed')this.ac=new AC();if(this.ac.state!=='running')this.ac.resume()}catch(e){}},
+ bell(kind){if(!this.on('sonido'))return;const c=this.ctx();if(!c)return;const t0=c.currentTime+.02,out=c.createGain();out.gain.value=kind==='open'?.55:.9;const dl=c.createDelay(.6);dl.delayTime.value=.19;const fb=c.createGain();fb.gain.value=.28;const wet=c.createGain();wet.gain.value=.35;out.connect(c.destination);out.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(wet);wet.connect(c.destination);
+  const N=[[1568,0,.5,.05],[1046.5,.11,.9,.045]];
+  N.forEach(([f,d,l,v])=>{const o=c.createOscillator(),h=c.createOscillator(),g=c.createGain(),s=t0+d;o.type='sine';h.type='sine';o.frequency.value=f;h.frequency.value=f*2.01;const hg=c.createGain();hg.gain.value=.18;h.connect(hg);hg.connect(g);o.connect(g);g.gain.setValueAtTime(.0001,s);g.gain.exponentialRampToValueAtTime(v,s+.02);g.gain.exponentialRampToValueAtTime(.0001,s+l);g.connect(out);o.start(s);h.start(s);o.stop(s+l+.05);h.stop(s+l+.05)})},
  start(){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
   const go=c=>{this.played=true;if(this.on('sonido'))this.drop(c);else try{c.close()}catch(e){}};
   setTimeout(()=>{if(this.played)return;try{const c=new AC();if(c.state==='running')go(c);else c.close()}catch(e){}},350);
@@ -852,18 +858,20 @@ const FX={want:true,played:false,
  splash(){const el=$('#splash');if(!el)return;let seen=false;
   if(seen){el.remove();return}el.classList.add('go');setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),500)},1900)}
 };
-document.addEventListener('pointerdown',e=>FX.ripple(e),true);
+document.addEventListener('pointerdown',e=>{FX.ripple(e);FX.unlock()},true);
 /* ---- Campana de avisos ---- */
 const NT={act(){return alertas()},vis(){const o=new Set(S.perfil.ocultas||[]);return alertas().filter(a=>!o.has(a.k))},unread(){const r=new Set(S.perfil.leidas||[]);return this.vis().filter(a=>!r.has(a.k))}};
 function bellSet(p){const act=new Set(alertas().map(a=>a.k)),o={...S.perfil,...p};if(act.size){o.leidas=(o.leidas||[]).filter(k=>act.has(k));o.ocultas=(o.ocultas||[]).filter(k=>act.has(k))}return Store.cfg('perfil',o)}
 let bellPrev=-1;
 function updateBell(){const b=$('#bellb');if(!b)return;b.hidden=Store.mode==='login';const mute=S.perfil.campana==='no',n=NT.unread().length,sig=(mute?'m':'s')+n;
  if(b.dataset.sig!==sig){b.dataset.sig=sig;b.innerHTML=ic(mute?'bellx':'bell')+(n&&!mute?`<i class="bdg">${n>99?'99+':n}</i>`:'');b.setAttribute('aria-label',mute?'Avisos (campana silenciada)':n?`Avisos: ${n} sin leer`:'Avisos')}
- if(n>bellPrev&&n>0&&!mute&&!FX.reduced()){b.classList.remove('ring');void b.offsetWidth;b.classList.add('ring')}bellPrev=n}
-function openBell(){const mute=S.perfil.campana==='no',vis=NT.vis(),r=new Set(S.perfil.leidas||[]),nu=NT.unread().length;
- const list=vis.length?`<div class="nl">${vis.map(a=>`<div class="ni ${a.t}${r.has(a.k)?' rd':''}"><button class="nt" data-act="notif-go" data-go="${esc(a.go||'stock')}"><em>${a.t==='bad'?'Urgente':'Revisar'}</em><span>${esc(a.txt)}</span></button><button class="icb" data-act="notif-del" data-id="${esc(a.k)}" aria-label="Eliminar aviso">×</button></div>`).join('')}</div>`:`<p class="muted" style="text-align:center;padding:24px 0">No tienes avisos. Todo está en orden.</p>`;
- modal('Avisos',`<div class="row" style="justify-content:space-between;gap:8px"><span class="small muted">${vis.length?`${vis.length} aviso${vis.length===1?'':'s'}${nu?` · ${nu} sin leer`:' · todos leídos'}`:''}</span><button class="btn sm ghost" data-act="notif-mute">${ic(mute?'bell':'bellx')} ${mute?'Activar campana':'Silenciar campana'}</button></div>${list}`,
- `${vis.length?`<button class="btn ghost" data-act="notif-clear">Eliminar todos</button><button class="btn" data-act="notif-read"${nu?'':' disabled'}>Marcar como leídos</button>`:`<button class="btn ghost" data-act="mclose">Cerrar</button>`}`)}
+ if(n>bellPrev&&n>0&&!mute){if(bellPrev>=0)FX.bell('new');if(!FX.reduced()){b.classList.remove('ring');void b.offsetWidth;b.classList.add('ring')}}bellPrev=n}
+function openBell(first){const mute=S.perfil.campana==='no',vis=NT.unread(),nu=vis.length;
+ const list=vis.length?`<div class="nl">${vis.map((a,i)=>`<div class="ni ${a.t}" style="--i:${i}"><button class="nt" data-act="notif-go" data-go="${esc(a.go||'stock')}" data-id="${esc(a.k)}"><em>${a.t==='bad'?'Urgente':'Revisar'}</em><span>${esc(a.txt)}</span></button><button class="icb" data-act="notif-del" data-id="${esc(a.k)}" aria-label="Eliminar aviso">×</button></div>`).join('')}</div>`:`<div class="nok"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg><b>Todo al día</b><span>No tienes avisos sin leer.</span></div>`;
+ modal('Avisos',`<div class="row" style="justify-content:space-between;gap:8px"><span class="small muted">${nu?`${nu} aviso${nu===1?'':'s'} sin leer`:''}</span><button class="btn sm ghost" data-act="notif-mute">${ic(mute?'bell':'bellx')} ${mute?'Activar campana':'Silenciar campana'}</button></div>${list}`,
+ `${nu?`<button class="btn ghost" data-act="notif-clear">Eliminar todos</button><button class="btn" data-act="notif-read">Marcar como leídos</button>`:`<button class="btn ghost" data-act="mclose">Cerrar</button>`}`);
+ if(first&&nu)FX.bell('open')}
+function dissolve(els,then){els=[...els];if(!els.length||FX.reduced()){then();return}els.forEach((e,i)=>{e.style.setProperty('--i',i);e.classList.add('out')});FX.bell('done');setTimeout(then,460+els.length*55)}
 let toastT;function toast(m,k=''){const d=document.createElement('div');d.className=k;if(k==='bad'){d.textContent=m;FX.vib('x')}else{d.innerHTML='<svg class="tck" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg><span></span>';d.lastChild.textContent=m;FX.vib(/despach|salida/i.test(m)?'d':/lote .*registrado|elabor/i.test(m)?'e':'g')}$('#toast').appendChild(d);setTimeout(()=>d.remove(),k==='bad'?5200:3200)}
 document.addEventListener('input',e=>{const el=e.target.closest('[data-f]');if(!el)return;const[g,k]=el.dataset.f.split('.');F[g][k]=el.value;
  if(g==='elab'){if(k==='pid'){const p=P(el.value);F.elab.vol=p?String(p.volUnidad||''):'';F.elab.merma=F.elab.merma||String(S.perfil.merma??5);F.elab.lote='';F.elab.vence='';render();return}
@@ -897,11 +905,11 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'guia-go':{const ids=[...document.querySelectorAll('#gf input[name=g]:checked')].map(x=>x.value);if(!ids.length){toast('Marca al menos un producto','bad');break}closeModal();pdfGuia(ids);break}
  case 'repo-go':{const p=P(id);if(!p)break;F.elab={...F.elab,pid:id,n:String(b.dataset.q||''),vol:String(p.volUnidad||''),merma:F.elab.merma||String(S.perfil.merma??5),lote:'',vence:'',fecha:today()};location.hash='#elaborar';break}
  case 'voice':openVoice();break;
- case 'bell':openBell();break;
- case 'notif-go':{const g=b.dataset.go;closeModal();location.hash=g;break}
- case 'notif-del':bellSet({ocultas:[...(S.perfil.ocultas||[]),id]});updateBell();openBell();break;
- case 'notif-read':bellSet({leidas:[...(S.perfil.leidas||[]),...NT.vis().map(a=>a.k)]});updateBell();openBell();toast('Avisos marcados como leídos');break;
- case 'notif-clear':confirmBox('Eliminar todos los avisos','<p>Se quitarán de la campana. Si un problema sigue igual, no volverá a avisar hasta que cambie. En Inicio los avisos se siguen viendo.</p>','Eliminar todos',()=>{bellSet({ocultas:[...(S.perfil.ocultas||[]),...NT.vis().map(a=>a.k)]});updateBell()});break;
+ case 'bell':openBell(true);break;
+ case 'notif-go':{const g=b.dataset.go;bellSet({leidas:[...(S.perfil.leidas||[]),b.dataset.id]});closeModal();updateBell();location.hash=g;break}
+ case 'notif-del':{const el=b.closest('.ni'),k=id;dissolve([el],()=>{bellSet({ocultas:[...(S.perfil.ocultas||[]),k]});updateBell();openBell()});break}
+ case 'notif-read':{const els=document.querySelectorAll('#modal .ni'),ks=NT.unread().map(a=>a.k);dissolve(els,()=>{bellSet({leidas:[...(S.perfil.leidas||[]),...ks]});updateBell();openBell()});break}
+ case 'notif-clear':confirmBox('Eliminar todos los avisos','<p>Se quitarán de la campana. Si un problema sigue igual, no volverá a avisar hasta que cambie. En Inicio los avisos se siguen viendo.</p>','Eliminar todos',()=>{const ks=NT.vis().map(a=>a.k);bellSet({ocultas:[...(S.perfil.ocultas||[]),...ks]});updateBell();openBell()});break;
  case 'notif-mute':bellSet({campana:S.perfil.campana==='no'?'si':'no'});updateBell();openBell();break;
  case 'vmic':if(vListening){DICT&&DICT.stop().catch(()=>{})}else startDict();break;
  case 'vclose':$('#vsheet').hidden=true;voiceActive=false;if(vListening&&DICT)DICT.stop().catch(()=>{});break;
@@ -1006,11 +1014,13 @@ const WX={k:'minilab.wx',
  show(w){const el=$('#wx');if(!el||!w)return;this.w=w;el.innerHTML=this.ico(w.c,w.d)+`<div><b>${Math.round(w.t)}°C</b><small>Osorno · ${this.txt(w.c)}</small></div>`;el.hidden=false;el.setAttribute('data-act','wx');el.setAttribute('role','button');el.tabIndex=0},
  kind(c,d){return c>=95?'storm':(c>=71&&c<=77)||c===85||c===86?'snow':(c>=51&&c<=67)||(c>=80&&c<=82)?'rain':c===45||c===48?'fog':c===3?'cloud':c<=2?(d?(c===0?'sun':'psun'):(c===0?'night':'pnight')):'cloud'},
  dia(i){const f=new Date();f.setDate(f.getDate()+i);return i===0?'Hoy':i===1?'Mañana':f.toLocaleDateString('es-CL',{weekday:'long'}).replace(/^./,x=>x.toUpperCase())},
- open(){const w=this.w;if(!w)return;const k=this.kind(w.c,w.d);
-  const dl=(w.dd||[]).map((x,i)=>`<div class="wxd"><span>${this.dia(i)}</span><i>${this.ico(x.c,true)}</i><em>${Math.round(x.p)}%</em><b>${Math.round(x.mx)}° <small>${Math.round(x.mn)}°</small></b></div>`).join('');
-  modal('Tiempo en Osorno',`<div class="wxs wx-${k}"><canvas id="wxc"></canvas><div class="wxi"><div>${this.ico(w.c,w.d)}</div><b>${Math.round(w.t)}°</b><span>${this.txt(w.c)}</span></div></div>
-  <div class="wxg"><div><small>Sensación</small><b>${w.ap!=null?Math.round(w.ap)+'°':'—'}</b></div><div><small>Humedad</small><b>${w.h!=null?Math.round(w.h)+'%':'—'}</b></div><div><small>Viento</small><b>${w.v!=null?Math.round(w.v)+' km/h':'—'}</b></div></div>
-  ${dl?`<div class="wxl">${dl}</div>`:''}<p class="muted" style="font-size:11.5px;margin:10px 0 0">Datos: Open-Meteo · actualizado ${new Date(w.at).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}</p>`,'<button class="btn" data-act="mclose">Cerrar</button>');
+ open(){const w=this.w;if(!w)return;const k=this.kind(w.c,w.d);const dd=w.dd||[];const lo=Math.min(...dd.map(x=>x.mn),w.t),hi=Math.max(...dd.map(x=>x.mx),w.t),sp=Math.max(1,hi-lo);
+  const dl=dd.map((x,i)=>`<div class="wxd"><span>${this.dia(i).slice(0,3)}</span><i>${this.ico(x.c,true)}</i><b>${Math.round(x.mx)}°<small>${Math.round(x.mn)}°</small></b><em>${Math.round(x.p)}%</em></div>`).join('');
+  const m=(l,v,u,p)=>`<div class="wxc"><small>${l}</small><b>${v}<i>${u}</i></b>${p!=null?`<div class="wxp"><u style="width:${Math.max(4,Math.min(100,p))}%"></u></div>`:''}</div>`;
+  modal('Tiempo en Osorno',`<div class="wxs wx-${k}"><canvas id="wxc"></canvas><div class="wxo"></div><div class="wxt"><span>OSORNO</span><span class="wxl2">EN VIVO</span></div><div class="wxi"><b>${Math.round(w.t)}<i>°C</i></b><div class="wxs2"><div>${this.ico(w.c,w.d)}</div><span>${this.txt(w.c)}</span></div></div></div>
+  <div class="wxg">${m('Sensación',w.ap!=null?Math.round(w.ap):'—','°',null)}${m('Humedad',w.h!=null?Math.round(w.h):'—','%',w.h)}${m('Viento',w.v!=null?Math.round(w.v):'—',' km/h',w.v!=null?w.v/60*100:null)}</div>
+  ${dl?`<div class="wxl">${dl}</div>`:''}<p class="wxf">Fuente: Open-Meteo · actualizado ${new Date(w.at).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}</p>`,'<button class="btn" data-act="mclose">Cerrar</button>');
+  const mb=$('#modal .mbox');if(mb)mb.classList.add('wxm');
   this.anim(k)},
  anim(k){const cv=$('#wxc');if(!cv)return;const box=cv.parentElement,W=cv.width=box.clientWidth,H=cv.height=box.clientHeight,x=cv.getContext('2d');const red=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const R=(a,b)=>a+Math.random()*(b-a);const N=k==='rain'?90:k==='storm'?130:k==='snow'?70:k==='night'||k==='pnight'?40:0;
