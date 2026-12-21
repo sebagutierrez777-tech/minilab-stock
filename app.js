@@ -64,15 +64,15 @@ const Store={mode:'cargando',db:null,chains:{},ready:null,_ok:null,labId:null,la
    const B='https://www.gstatic.com/firebasejs/10.12.2/';
    const[fa,ff,fu]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-firestore.js'),import(B+'firebase-auth.js')]);
    const app=fa.initializeApp(cfg);let db;
-   try{db=ff.initializeFirestore(app,{localCache:ff.persistentLocalCache({tabManager:ff.persistentMultipleTabManager()})})}catch(e){db=ff.getFirestore(app)}
+   try{db=ff.initializeFirestore(app,{experimentalAutoDetectLongPolling:true,localCache:ff.persistentLocalCache({tabManager:ff.persistentMultipleTabManager()})})}catch(e){db=ff.getFirestore(app)}
    this.fs=ff;this.fsdb=db;this.fu=fu;this.auth=fu.getAuth(app);
    fu.onAuthStateChanged(this.auth,u=>{this.unsubs.forEach(f=>f());this.unsubs=[];
     if(!u){this.user=null;this.mode='login';try{localStorage.removeItem(CKEY)}catch(e){}COLS.forEach(c=>S[c]=[]);this.labId=null;this.lab=null;this.rol=null;S.labcfg={};LGNEW=false;setSync('');this._ok();render();return}
     this.user=u;this.mode='nube';this._ok();this.boot(u)});
   }catch(e){if(this.mode!=='cache'){this.mode='local';this.loadLocal()}else this.mode='nube-off';this._ok();setSync('err');toast('No se pudo conectar con la nube. Usando los datos del teléfono.','bad');render()}
  },
-subscribe(uid,labId){const fs=this.fs,db=this.fsdb;let first=true;const timer=setTimeout(()=>setSync('lento'),10000);
-  COLS.forEach(c=>this.unsubs.push(fs.onSnapshot(fs.collection(db,'labs',labId,c),s=>{S[c]=s.docs.map(d=>({...d.data(),id:d.id}));
+subscribe(uid,labId){const fs=this.fs,db=this.fsdb;let first=true;const timer=setTimeout(()=>setSync('lento'),20000);
+  COLS.forEach(c=>this.unsubs.push(fs.onSnapshot(fs.collection(db,'labs',labId,c),{includeMetadataChanges:true},s=>{S[c]=s.docs.map(d=>({...d.data(),id:d.id}));
    if(!s.metadata.fromCache){clearTimeout(timer);setSync('ok');if(c==='productos'&&first){first=false;this.offerMigrate()}}schedule()},()=>{clearTimeout(timer);setSync('err')})));
   this.unsubs.push(fs.onSnapshot(fs.collection(db,'labs',labId,'cfg'),s=>{s.docs.forEach(d=>{const v=d.data();if(d.id==='lab')S.labcfg=v;if(d.id==='logo')S.logo=typeof v.data==='string'&&v.data.startsWith('data:image/')?v.data:null});applyLogo();schedule()},()=>{}));
   this.unsubs.push(fs.onSnapshot(fs.doc(db,'u',uid,'cfg','perfil'),s=>{if(s.exists())S.perfil={...DEFP,...s.data()};applyLogo();schedule()},()=>{}));
@@ -841,8 +841,8 @@ const FX={want:true,played:false,
   m.querySelectorAll('.meter i').forEach(i=>{const w=i.style.width;i.style.transition='none';i.style.width='0';void i.offsetWidth;i.style.transition='';i.style.width=w});
   [...m.querySelectorAll('tbody tr')].slice(0,14).forEach((r,k)=>{try{r.animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:420,delay:80+k*45,easing:'cubic-bezier(.22,.7,.2,1)',fill:'backwards'})}catch(e){}})},
  ripple(e){const b=e.target.closest&&e.target.closest('.btn,.chips button,.seg button');if(!b||b.disabled||this.reduced())return;const r=b.getBoundingClientRect(),d=Math.max(r.width,r.height)*1.4,s=document.createElement('span');s.className='rip';s.style.cssText=`width:${d}px;height:${d}px;left:${e.clientX-r.left-d/2}px;top:${e.clientY-r.top-d/2}px`;b.appendChild(s);setTimeout(()=>s.remove(),650)},
- splash(){const el=$('#splash');if(!el)return;let seen=false;try{seen=sessionStorage.getItem('minilab.sp')==='1';sessionStorage.setItem('minilab.sp','1')}catch(e){}
-  if(seen){el.remove();return}el.classList.add('go');setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),500)},Math.max(300,2000-performance.now()))}
+ splash(){const el=$('#splash');if(!el)return;let seen=false;
+  if(seen){el.remove();return}el.classList.add('go');setTimeout(()=>{el.classList.add('out');setTimeout(()=>el.remove(),500)},1900)}
 };
 document.addEventListener('pointerdown',e=>FX.ripple(e),true);
 /* ---- Campana de avisos ---- */
