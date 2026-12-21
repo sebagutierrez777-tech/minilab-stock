@@ -267,7 +267,7 @@ function render(){if(Store.mode==='nube')saveCacheSoon();pending=false;document.
  const v=VIEWS[cur]||VIEWS.inicio;const h=v(),mm=$('#main');if(h===lastHTML&&mm.firstChild){return}lastHTML=h;if(!forceAnim)mm.classList.remove('enter');forceAnim=false;mm.innerHTML=h;after()}
 let lastHTML='',forceAnim=false,schT=0;
 
-const APPV='29';
+const APPV='30';
 function openMenu(){const est=($('#sync span')||{}).textContent||'';const u=Store.user&&Store.user.email||'';const rol={admin:'Administración',editor:'Puede editar',ver:'Solo ver'}[Store.rol]||'';const lab=Store.lab&&Store.lab.nombre||'';
  modal('Minilab Stock',`<div class="mnu"><div class="mnh"><div class="mnl"></div><div><b>Minilab Stock</b><span>Minilab TNT Osorno</span></div></div>
  <div class="mnr"><span>Estado</span><b>${esc(est)}</b></div>${u?`<div class="mnr"><span>Sesión</span><b>${esc(u)}</b></div>`:''}${rol?`<div class="mnr"><span>Permiso</span><b>${esc(rol)}</b></div>`:''}${lab?`<div class="mnr"><span>Laboratorio</span><b>${esc(lab)}</b></div>`:''}<div class="mnr"><span>Versión</span><b>${APPV}</b></div></div>`,
@@ -865,9 +865,12 @@ function fresh(k,arr){return (arr||[]).includes(k)&&Date.now()-((S.perfil.ts||{}
 const NT={act(){return alertas()},vis(){return alertas().filter(a=>!fresh(a.k,S.perfil.ocultas))},unread(){return this.vis().filter(a=>!fresh(a.k,S.perfil.leidas))}};
 function bellSet(p){const act=new Set(alertas().map(a=>a.k)),o={...S.perfil,...p},ts={...(S.perfil.ts||{})},now=Date.now();['leidas','ocultas'].forEach(f=>{const old=new Set(S.perfil[f]||[]);(o[f]||[]).forEach(k=>{if(!old.has(k)||!ts[k])ts[k]=now})});if(act.size){o.leidas=(o.leidas||[]).filter(k=>act.has(k));o.ocultas=(o.ocultas||[]).filter(k=>act.has(k))}Object.keys(ts).forEach(k=>{if(!act.has(k))delete ts[k]});o.ts=ts;return Store.cfg('perfil',o)}
 let bellPrev=-1;
-function updateBell(){const b=$('#bellb');if(!b)return;b.hidden=Store.mode==='login';const mute=S.perfil.campana==='no',n=NT.unread().length,sig=(mute?'m':'s')+n;
+function ringBell(){const b=$('#bellb');if(!b||b.hidden||FX.reduced())return;b.classList.remove('ring');void b.offsetWidth;b.classList.add('ring')}
+function updateBell(){const b=$('#bellb');if(!b)return;b.hidden=Store.mode==='login';const mute=S.perfil.campana==='no',u=NT.unread(),n=u.length,sig=(mute?'m':'s')+n;
  if(b.dataset.sig!==sig){b.dataset.sig=sig;b.innerHTML=ic(mute?'bellx':'bell')+(n&&!mute?`<i class="bdg">${n>99?'99+':n}</i>`:'');b.setAttribute('aria-label',mute?'Avisos (campana silenciada)':n?`Avisos: ${n} sin leer`:'Avisos')}
- if(n>bellPrev&&n>0&&!mute){if(bellPrev>=0)FX.bell('new');if(!FX.reduced()){b.classList.remove('ring');void b.offsetWidth;b.classList.add('ring')}}bellPrev=n}
+ if(n&&!mute)b.dataset.al=u.some(x=>x.t==='bad')?'bad':'on';else delete b.dataset.al;
+ if(n>bellPrev&&n>0&&!mute){if(bellPrev>=0){FX.bell('new');ringBell()}else setTimeout(ringBell,2400)}bellPrev=n}
+let bellTick=0;setInterval(()=>{const b=$('#bellb');if(!b||b.hidden||document.hidden||!b.dataset.al)return;bellTick++;if(bellTick%(b.dataset.al==='bad'?2:3)===0)ringBell()},3000);
 function openBell(first,tab){tab=tab||'unread';const mute=S.perfil.campana==='no',vis=NT.unread(),nu=vis.length,all=NT.act(),na=all.length;if(!tab||(first&&!nu&&na))tab=(first&&!nu&&na)?'all':'unread';
  const tabs=`<div class="bt"><button class="${tab==='unread'?'on':''}" data-act="bell-tab" data-tab="unread">Sin leer${nu?` <i>${nu}</i>`:''}</button><button class="${tab==='all'?'on':''}" data-act="bell-tab" data-tab="all">Pendientes${na?` <i>${na}</i>`:''}</button></div>`;
  let list;
