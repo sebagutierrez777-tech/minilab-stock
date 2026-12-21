@@ -266,7 +266,15 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(pending){const a=doc
 function render(){if(Store.mode==='nube')saveCacheSoon();pending=false;document.body.classList.toggle('nolog',Store.mode==='login');if(Store.mode==='login'){$('#main').innerHTML=loginHTML();return}$('#side').innerHTML=navHTML(false);$('#bnav').innerHTML=navHTML(true);
  const v=VIEWS[cur]||VIEWS.inicio;const h=v(),mm=$('#main');if(h===lastHTML&&mm.firstChild){return}lastHTML=h;if(!forceAnim)mm.classList.remove('enter');forceAnim=false;mm.innerHTML=h;after()}
 let lastHTML='',forceAnim=false,schT=0;
-const PHR=['¿En qué quedamos? Retomemos donde lo dejaste.','¿Te puedo ayudar en algo?','Volvamos al trabajo cuando quieras.','Revisemos juntos el stock de hoy.','¿Empezamos con una elaboración o un despacho?','Un buen registro hoy ahorra tiempo mañana.','Cada lote bien registrado es trazabilidad asegurada.','Orden y precisión: así se trabaja mejor.','¿Hay algo pendiente por despachar?','Aquí estoy para lo que necesites.'];
+
+const APPV='26';
+function openMenu(){const est=($('#sync span')||{}).textContent||'';const u=Store.user&&Store.user.email||'';const rol={admin:'Administración',editor:'Puede editar',ver:'Solo ver'}[Store.rol]||'';const lab=Store.lab&&Store.lab.nombre||'';
+ modal('Minilab Stock',`<div class="mnu"><div class="mnh"><div class="mnl"></div><div><b>Minilab Stock</b><span>Minilab TNT Osorno</span></div></div>
+ <div class="mnr"><span>Estado</span><b>${esc(est)}</b></div>${u?`<div class="mnr"><span>Sesión</span><b>${esc(u)}</b></div>`:''}${rol?`<div class="mnr"><span>Permiso</span><b>${esc(rol)}</b></div>`:''}${lab?`<div class="mnr"><span>Laboratorio</span><b>${esc(lab)}</b></div>`:''}<div class="mnr"><span>Versión</span><b>${APPV}</b></div></div>`,
+ `${INSTALL?'<button class="btn ghost" data-act="install">Instalar app</button>':''}<button class="btn ghost" data-act="refresh">Actualizar app</button><button class="btn" data-act="goinicio">Ir al inicio</button>`);
+ const l=$('.mnl');if(l)l.style.backgroundImage=`url("${S.logo||DEFLOGO}")`}
+async function doRefresh(){toast('Buscando una versión nueva…');try{if('serviceWorker' in navigator){const rg=await navigator.serviceWorker.getRegistration();if(rg)await rg.update()}}catch(e){}setTimeout(()=>location.reload(),900)}
+const PHR=['¿En qué quedamos? Retomemos donde lo dejaste.','¿Te puedo ayudar en algo?','Retomemos el trabajo cuando quieras.','Revisemos juntos el stock de hoy.','¿Empezamos con una elaboración o un despacho?','Un buen registro hoy ahorra tiempo mañana.','Cada lote bien registrado es trazabilidad asegurada.','Orden y precisión: así se trabaja mejor.','¿Hay algo pendiente por despachar?','Aquí estoy para lo que necesites.'];
 let phrI=Math.floor(Math.random()*PHR.length);
 function isDark(){const m=S.perfil.modo;return m==='oscuro'||(m!=='claro'&&matchMedia('(prefers-color-scheme: dark)').matches)}
 function updTheme(){const b=$('#themeb');if(!b)return;b.hidden=Store.mode==='login';const d=isDark();b.title=d?'Cambiar a modo claro':'Cambiar a modo oscuro';b.setAttribute('aria-label',b.title);b.innerHTML=d?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>':'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>'}
@@ -954,6 +962,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'fuente':Store.cfg('perfil',{...S.perfil,fuente:b.dataset.id});render();break;
  case 'theme':Store.cfg('perfil',{...S.perfil,tema:id});render();break;
  case 'wx':WX.open();break;
+ case 'menu':openMenu();break;
+ case 'goinicio':closeModal();location.hash='#inicio';window.scrollTo(0,0);break;
+ case 'refresh':doRefresh();break;
  case 'tema':Store.cfg('perfil',{...S.perfil,modo:isDark()?'claro':'oscuro'});render();break;
  case 'modo':Store.cfg('perfil',{...S.perfil,modo:b.dataset.v==='auto'?'':b.dataset.v});render();break;
  case 'file-dl':fileDl();break;
