@@ -267,7 +267,7 @@ function render(){if(Store.mode==='nube')saveCacheSoon();pending=false;document.
  const v=VIEWS[cur]||VIEWS.inicio;const h=v(),mm=$('#main');if(h===lastHTML&&mm.firstChild){return}lastHTML=h;if(!forceAnim)mm.classList.remove('enter');forceAnim=false;mm.innerHTML=h;after()}
 let lastHTML='',forceAnim=false,schT=0;
 
-const APPV='28';
+const APPV='29';
 function openMenu(){const est=($('#sync span')||{}).textContent||'';const u=Store.user&&Store.user.email||'';const rol={admin:'Administración',editor:'Puede editar',ver:'Solo ver'}[Store.rol]||'';const lab=Store.lab&&Store.lab.nombre||'';
  modal('Minilab Stock',`<div class="mnu"><div class="mnh"><div class="mnl"></div><div><b>Minilab Stock</b><span>Minilab TNT Osorno</span></div></div>
  <div class="mnr"><span>Estado</span><b>${esc(est)}</b></div>${u?`<div class="mnr"><span>Sesión</span><b>${esc(u)}</b></div>`:''}${rol?`<div class="mnr"><span>Permiso</span><b>${esc(rol)}</b></div>`:''}${lab?`<div class="mnr"><span>Laboratorio</span><b>${esc(lab)}</b></div>`:''}<div class="mnr"><span>Versión</span><b>${APPV}</b></div></div>`,
@@ -860,16 +860,21 @@ const FX={want:true,played:false,
 };
 document.addEventListener('pointerdown',e=>{FX.ripple(e);FX.unlock()},true);
 /* ---- Campana de avisos ---- */
-const NT={act(){return alertas()},vis(){const o=new Set(S.perfil.ocultas||[]);return alertas().filter(a=>!o.has(a.k))},unread(){const r=new Set(S.perfil.leidas||[]);return this.vis().filter(a=>!r.has(a.k))}};
-function bellSet(p){const act=new Set(alertas().map(a=>a.k)),o={...S.perfil,...p};if(act.size){o.leidas=(o.leidas||[]).filter(k=>act.has(k));o.ocultas=(o.ocultas||[]).filter(k=>act.has(k))}return Store.cfg('perfil',o)}
+const DAY=864e5;
+function fresh(k,arr){return (arr||[]).includes(k)&&Date.now()-((S.perfil.ts||{})[k]||0)<DAY}
+const NT={act(){return alertas()},vis(){return alertas().filter(a=>!fresh(a.k,S.perfil.ocultas))},unread(){return this.vis().filter(a=>!fresh(a.k,S.perfil.leidas))}};
+function bellSet(p){const act=new Set(alertas().map(a=>a.k)),o={...S.perfil,...p},ts={...(S.perfil.ts||{})},now=Date.now();['leidas','ocultas'].forEach(f=>{const old=new Set(S.perfil[f]||[]);(o[f]||[]).forEach(k=>{if(!old.has(k)||!ts[k])ts[k]=now})});if(act.size){o.leidas=(o.leidas||[]).filter(k=>act.has(k));o.ocultas=(o.ocultas||[]).filter(k=>act.has(k))}Object.keys(ts).forEach(k=>{if(!act.has(k))delete ts[k]});o.ts=ts;return Store.cfg('perfil',o)}
 let bellPrev=-1;
 function updateBell(){const b=$('#bellb');if(!b)return;b.hidden=Store.mode==='login';const mute=S.perfil.campana==='no',n=NT.unread().length,sig=(mute?'m':'s')+n;
  if(b.dataset.sig!==sig){b.dataset.sig=sig;b.innerHTML=ic(mute?'bellx':'bell')+(n&&!mute?`<i class="bdg">${n>99?'99+':n}</i>`:'');b.setAttribute('aria-label',mute?'Avisos (campana silenciada)':n?`Avisos: ${n} sin leer`:'Avisos')}
  if(n>bellPrev&&n>0&&!mute){if(bellPrev>=0)FX.bell('new');if(!FX.reduced()){b.classList.remove('ring');void b.offsetWidth;b.classList.add('ring')}}bellPrev=n}
-function openBell(first){const mute=S.perfil.campana==='no',vis=NT.unread(),nu=vis.length;
- const list=vis.length?`<div class="nl">${vis.map((a,i)=>`<div class="ni ${a.t}" style="--i:${i}"><button class="nt" data-act="notif-go" data-go="${esc(a.go||'stock')}" data-id="${esc(a.k)}"><em>${a.t==='bad'?'Urgente':'Revisar'}</em><span>${esc(a.txt)}</span></button><button class="icb" data-act="notif-del" data-id="${esc(a.k)}" aria-label="Eliminar aviso">×</button></div>`).join('')}</div>`:`<div class="nok"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg><b>Todo al día</b><span>No tienes avisos sin leer.</span></div>`;
- modal('Avisos',`<div class="row" style="justify-content:space-between;gap:8px"><span class="small muted">${nu?`${nu} aviso${nu===1?'':'s'} sin leer`:''}</span><button class="btn sm ghost" data-act="notif-mute">${ic(mute?'bell':'bellx')} ${mute?'Activar campana':'Silenciar campana'}</button></div>${list}`,
- `${nu?`<button class="btn ghost" data-act="notif-clear">Eliminar todos</button><button class="btn" data-act="notif-read">Marcar como leídos</button>`:`<button class="btn ghost" data-act="mclose">Cerrar</button>`}`);
+function openBell(first,tab){tab=tab||'unread';const mute=S.perfil.campana==='no',vis=NT.unread(),nu=vis.length,all=NT.act(),na=all.length;if(!tab||(first&&!nu&&na))tab=(first&&!nu&&na)?'all':'unread';
+ const tabs=`<div class="bt"><button class="${tab==='unread'?'on':''}" data-act="bell-tab" data-tab="unread">Sin leer${nu?` <i>${nu}</i>`:''}</button><button class="${tab==='all'?'on':''}" data-act="bell-tab" data-tab="all">Pendientes${na?` <i>${na}</i>`:''}</button></div>`;
+ let list;
+ if(tab==='all'){list=na?`<div class="nl">${all.map((a,i)=>{const rd=!vis.some(v=>v.k===a.k);return `<div class="ni ${a.t}${rd?' rdn':''}" style="--i:${i}"><button class="nt" data-act="notif-go" data-go="${esc(a.go||'stock')}" data-id="${esc(a.k)}"><em>${a.t==='bad'?'Urgente':'Revisar'}</em><span>${esc(a.txt)}</span>${rd?'<small class="rdl">leído</small>':''}</button></div>`}).join('')}</div>`:`<div class="nok"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg><b>Sin pendientes</b><span>Stock e insumos están en orden.</span></div>`}
+ else list=vis.length?`<div class="nl">${vis.map((a,i)=>`<div class="ni ${a.t}" style="--i:${i}"><button class="nt" data-act="notif-go" data-go="${esc(a.go||'stock')}" data-id="${esc(a.k)}"><em>${a.t==='bad'?'Urgente':'Revisar'}</em><span>${esc(a.txt)}</span></button><button class="icb" data-act="notif-del" data-id="${esc(a.k)}" aria-label="Eliminar aviso">×</button></div>`).join('')}</div>`:`<div class="nok"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg><b>Todo al día</b><span>${na?`No tienes avisos sin leer. Quedan ${na} pendientes: míralos en «Pendientes».`:'No tienes avisos sin leer.'}</span></div>`;
+ modal('Avisos',`${tabs}<div class="row" style="justify-content:flex-end;gap:8px"><button class="btn sm ghost" data-act="notif-mute">${ic(mute?'bell':'bellx')} ${mute?'Activar campana':'Silenciar campana'}</button></div>${list}`,
+ `${tab==='unread'&&nu?`<button class="btn ghost" data-act="notif-clear">Eliminar todos</button><button class="btn" data-act="notif-read">Marcar como leídos</button>`:`<button class="btn ghost" data-act="mclose">Cerrar</button>`}`);
  if(first&&nu)FX.bell('open')}
 function dissolve(els,then){els=[...els];if(!els.length||FX.reduced()){then();return}els.forEach((e,i)=>{e.style.setProperty('--i',i);e.classList.add('out')});FX.bell('done');setTimeout(then,460+els.length*55)}
 let toastT;function toast(m,k=''){const d=document.createElement('div');d.className=k;if(k==='bad'){d.textContent=m;FX.vib('x')}else{d.innerHTML='<svg class="tck" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7 12.5l3.2 3.2L17 9"/></svg><span></span>';d.lastChild.textContent=m;FX.vib(/despach|salida/i.test(m)?'d':/lote .*registrado|elabor/i.test(m)?'e':'g')}$('#toast').appendChild(d);setTimeout(()=>d.remove(),k==='bad'?5200:3200)}
@@ -906,6 +911,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'repo-go':{const p=P(id);if(!p)break;F.elab={...F.elab,pid:id,n:String(b.dataset.q||''),vol:String(p.volUnidad||''),merma:F.elab.merma||String(S.perfil.merma??5),lote:'',vence:'',fecha:today()};location.hash='#elaborar';break}
  case 'voice':openVoice();break;
  case 'bell':openBell(true);break;
+ case 'bell-tab':openBell(false,b.dataset.tab);break;
  case 'notif-go':{const g=b.dataset.go;bellSet({leidas:[...(S.perfil.leidas||[]),b.dataset.id]});closeModal();updateBell();location.hash=g;break}
  case 'notif-del':{const el=b.closest('.ni'),k=id;dissolve([el],()=>{bellSet({ocultas:[...(S.perfil.ocultas||[]),k]});updateBell();openBell()});break}
  case 'notif-read':{const els=document.querySelectorAll('#modal .ni'),ks=NT.unread().map(a=>a.k);dissolve(els,()=>{bellSet({leidas:[...(S.perfil.leidas||[]),...ks]});updateBell();openBell()});break}
