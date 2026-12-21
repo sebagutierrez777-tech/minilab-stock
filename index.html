@@ -305,6 +305,17 @@ body{transition:background-color .35s ease,color .35s ease}
 .wxm .wxl{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.wxm .wxd{display:grid;grid-template-columns:1fr;justify-items:center;gap:3px;padding:8px 2px;border:1px solid rgba(255,255,255,.07);border-radius:11px;background:rgba(255,255,255,.03)}.wxm .wxd:first-of-type{border-top:1px solid rgba(255,255,255,.07)}.wxm .wxd>span{font:500 10px ui-monospace,Menlo,monospace;letter-spacing:.12em;text-transform:uppercase;color:#8fb0dc}.wxm .wxd svg{width:20px;height:20px}.wxm .wxd>b{font-size:13px;text-align:center}.wxm .wxd small{margin-left:4px;font-size:11.5px}.wxm .wxd em{font-size:10.5px}
 .wxm .wxf{margin-top:8px;font-size:9.5px}
 .hbtn.mic{background:#fff;color:var(--teal);box-shadow:0 4px 16px rgba(0,0,0,.22)}.hbtn.mic:focus-visible{outline-color:#fff}.kpi.al{background:var(--soft);position:relative}.kpi.al:after{content:'';position:absolute;top:14px;right:14px;width:9px;height:9px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 4px rgba(229,72,77,.2);animation:nPulse 2.4s ease-in-out infinite}
+
+.nl .ni{max-height:140px;animation:nIn .6s cubic-bezier(.22,.7,.2,1) backwards;animation-delay:calc(var(--i,0)*80ms);transition:transform .35s cubic-bezier(.22,.7,.2,1),box-shadow .35s;position:relative}
+.nl .ni:hover{transform:translateX(4px);box-shadow:0 6px 18px rgba(10,40,60,.10)}
+.nl .ni:before{content:'';position:absolute;left:-3px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:var(--teal);animation:nPulse 2.4s ease-in-out infinite}
+.nl .ni.bad:before{background:#e5484d}
+.nl .ni.out{animation:nOut .45s cubic-bezier(.4,0,.2,1) forwards;animation-delay:calc(var(--i,0)*55ms);pointer-events:none}
+@keyframes nIn{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes nOut{40%{opacity:.5;transform:translateX(14px)}to{opacity:0;transform:translateX(46px) scale(.95);max-height:0;margin-top:-8px;padding:0;border-width:0}}
+@keyframes nPulse{50%{transform:scale(1.55);opacity:.45}}
+.nok{display:grid;justify-items:center;gap:4px;padding:28px 0 18px;animation:nIn .6s cubic-bezier(.22,.7,.2,1)}.nok svg{width:46px;height:46px;fill:none;stroke:var(--teal);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:63;stroke-dashoffset:63;animation:tdr .8s .15s ease forwards}.nok svg path{stroke-dasharray:14;stroke-dashoffset:14;animation:tdr .5s .65s ease forwards}.nok b{font:600 17px Outfit,sans-serif}.nok span{color:var(--mute);font-size:13.5px}
+@media(prefers-reduced-motion:reduce){.nl .ni,.nl .ni:before,.nok,.nok svg,.nok svg path{animation:none!important}.nok svg,.nok svg path{stroke-dashoffset:0}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
