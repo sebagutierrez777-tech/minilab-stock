@@ -325,7 +325,7 @@ function render(){if(Store.mode==='nube')saveCacheSoon();pending=false;document.
  const v=VIEWS[cur]||VIEWS.inicio;const h=v(),mm=$('#main');if(h===lastHTML&&mm.firstChild){return}lastHTML=h;if(!forceAnim)mm.classList.remove('enter');forceAnim=false;mm.innerHTML=h;after()}
 let lastHTML='',forceAnim=false,schT=0;
 
-const APPV='37';
+const APPV='38';
 function openMenu(){const est=($('#sync span')||{}).textContent||'';const u=Store.user&&Store.user.email||'';const rol={admin:'Administración',editor:'Puede editar',ver:'Solo ver'}[Store.rol]||'';const lab=Store.lab&&Store.lab.nombre||'';
  modal('Minilab Stock',`<div class="mnu"><div class="mnh"><div class="mnl"></div><div><b>Minilab Stock</b><span>Minilab TNT Osorno</span></div></div>
  <div class="mnr"><span>Estado</span><b>${esc(est)}</b></div>${u?`<div class="mnr"><span>Sesión</span><b>${esc(u)}</b></div>`:''}${rol?`<div class="mnr"><span>Permiso</span><b>${esc(rol)}</b></div>`:''}${lab?`<div class="mnr"><span>Laboratorio</span><b>${esc(lab)}</b></div>`:''}<div class="mnr"><span>Versión</span><b>${APPV}</b></div></div>`,
@@ -506,8 +506,7 @@ exportar(){const mes=F.exp.mes;
  <section class="card"><h2>Informe de stock</h2><p class="muted">PDF con productos, lotes activos, insumos, estado y vencimientos. Incluye firma de responsable.</p><button class="btn" data-act="pdf-stock">${ic('down')} Descargar PDF</button></section>
  <section class="card"><h2>Informe mensual</h2><p class="muted">PDF con las elaboraciones, despachos y ajustes del mes, con sus notas.</p><div class="row"><input type="month" data-f="exp.mes" value="${esc(mes)}" style="max-width:190px" aria-label="Mes"><button class="btn" data-act="pdf-mes">${ic('down')} PDF</button></div></section>
  <section class="card"><h2>Libro Excel</h2><p class="muted">Un .xlsx con hojas de Productos, Lotes, Insumos y Movimientos.</p><button class="btn ghost" data-act="xlsx">${ic('down')} Descargar Excel</button></section>
- <section class="card"><h2>Copias automáticas</h2><p class="muted">La app guarda sola una copia al día en la nube y conserva los últimos 14 días. Restaurar devuelve lo borrado o cambiado a como estaba ese día.</p><div id="autol"><p class="muted">Cargando…</p></div></section>
- <section class="card"><h2>Respaldo</h2><p class="muted">Copia completa de los datos (JSON) para guardar o restaurar.</p><div class="row"><button class="btn ghost" data-act="backup">${ic('down')} Respaldo</button><label class="btn ghost">Restaurar<input type="file" accept=".json,application/json" id="restore" hidden></label></div></section>
+ <section class="card"><h2>Respaldo automático</h2><div id="autol"><p class="muted">Revisando…</p></div><details class="amas"><summary>Más opciones</summary><p class="muted small">Un archivo para guardar aparte, por ejemplo en Drive o en un correo.</p><div class="row"><button class="btn ghost" data-act="backup">${ic('down')} Descargar archivo</button><label class="btn ghost">Abrir archivo<input type="file" accept=".json,application/json" id="restore" hidden></label></div></details></section>
  </div>
  <h2 style="margin:26px 0 12px">Vista previa del informe de stock</h2>${preview()}`},
 perfil(){const p=S.perfil;
@@ -907,8 +906,8 @@ async function xlsx(){toast('Preparando Excel…');try{await load(XLSXJS)}catch(
  add('Insumos',insums().map(x=>({Insumo:x.nombre,Marca:x.marca||'',Tipo:x.tipo,Unidad:x.unidad,Envase:x.envase||'','Contenido por envase':Number(x.contenido||0),Stock:Number(x.cantidad||0),Minimo:Number(x.minimo||0),Proveedor:x.proveedor,Lote:x.lote,Vence:x.vence})),[32,16,18,8,12,14,10,10,18,12,12]);
  add('Movimientos',S.movs.slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).map(m=>({Fecha:(m.fecha||'').replace('T',' '),Tipo:m.tipo==='despacho'?'despacho':m.tipo,Producto:conEnv(m),Insumo:m.insumo||'',Lote:m.loteCod||(m.lotes||[]).map(l=>l.cod).join(', '),Cantidad:Number(m.delta??m.cantidad??0),Cliente:m.cliente||'',Detalle:m.detalle||'',Anulado:m.anulado?'Sí':''})),[17,12,22,22,20,10,22,30,8]);
  const buf=X.write(wb,{bookType:'xlsx',type:'array'});await save(`Minilab_Stock_${today()}.xlsx`,new Blob([buf]))}
-/* ---- copia automática diaria en la nube (labs/{id}/respaldos): guarda los últimos 14 días ---- */
-const AUTO={dias:14,ok:new Set(),lab:'',busy:false,lista:null,
+/* ---- copia automática diaria en la nube (labs/{id}/respaldos): guarda los últimos 7 días ---- */
+const AUTO={dias:7,ok:new Set(),lab:'',busy:false,lista:null,
  listo(c,lab){if(this.lab!==lab){this.lab=lab;this.ok.clear();this.lista=null}this.ok.add(c);if(this.ok.size===COLS.length){clearTimeout(this.t);this.t=setTimeout(()=>this.diaria(),4000)}},
  col(){return Store.fs.collection(Store.fsdb,'labs',Store.labId,'respaldos')},
  doc(id){return Store.fs.doc(Store.fsdb,'labs',Store.labId,'respaldos',id)},
@@ -921,12 +920,13 @@ const AUTO={dias:14,ok:new Set(),lab:'',busy:false,lista:null,
   try{const l=await this.cargar();if(!l.some(x=>x.id===hoy)){await this.guardar(hoy);const lim=new Date(Date.now()-this.dias*864e5).toISOString();for(const x of l.filter(x=>x.fecha<lim)){await Store.fs.deleteDoc(this.doc(x.id));for(let i=0;i<x.partes;i++)await Store.fs.deleteDoc(this.doc(x.id+'_'+i))}}
    this.hecho(hoy);if(cur==='exportar')autoLista()}catch(e){console.warn('copia automática',e)}this.busy=false},
  async texto(id){const m=(this.lista||await this.cargar()).find(x=>x.id===id);if(!m)throw 0;let s='';for(let i=0;i<m.partes;i++){const d=await Store.fs.getDoc(this.doc(id+'_'+i));if(!d.exists())throw 0;s+=d.data().t}if(s.length!==m.largo)throw 0;return s}};
-async function autoLista(){const el=$('#autol');if(!el)return;if(Store.mode!=='nube'||!Store.labId){el.innerHTML='<p class="muted">Disponible cuando la app está conectada a la nube.</p>';return}
+const cuandoTx=f=>{const d=new Date(f),k=x=>x.toLocaleDateString('es-CL'),h=d.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});return(k(d)===k(new Date())?'hoy':k(d)===k(new Date(Date.now()-864e5))?'ayer':'el '+d.toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'}).replace(',',''))+' a las '+h};
+async function autoLista(){const el=$('#autol');if(!el)return;if(Store.mode!=='nube'||!Store.labId){el.innerHTML='<p class="muted">Se activa cuando la app está conectada a la nube.</p>';return}
  try{const l=AUTO.lista||await AUTO.cargar();const e2=$('#autol');if(!e2)return;
-  const li=x=>`<li><span class="grow"><b>${esc(new Date(x.fecha).toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'}))}</b><br><span class="small muted">${esc(new Date(x.fecha).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'}))} · ${nf(x.productos)} productos, ${nf(x.lotes)} lotes, ${nf(x.movs)} movimientos${x.nota?' · '+esc(x.nota):''}</span></span><button class="btn sm ghost" data-act="auto-dl" data-id="${esc(x.id)}">Descargar</button>${Store.rol==='admin'?`<button class="btn sm ghost" data-act="auto-rest" data-id="${esc(x.id)}">Restaurar</button>`:''}</li>`;e2.innerHTML=l.length?`<ul class="list auto">${l.slice(0,3).map(li).join('')}</ul>${l.length>3?`<details class="amas"><summary>Ver ${l.length-3} más</summary><ul class="list auto">${l.slice(3).map(li).join('')}</ul></details>`:''}`:'<p class="muted">La primera copia se crea sola en unos segundos, con internet.</p>'}
- catch(e){const e2=$('#autol');if(e2)e2.innerHTML='<p class="muted">Conéctate a internet para ver las copias.</p>'}}
+  e2.innerHTML=l.length?`<p class="resp"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><b>Tus datos están respaldados</b><br>Última copia: ${esc(cuandoTx(l[0].fecha))}</span></p><p class="muted small">Se hace sola una vez al día. No tienes que hacer nada.</p>${Store.rol==='admin'?'<button class="btn ghost" data-act="auto-abrir">Recuperar datos</button>':''}`:'<p class="muted">La primera copia se hace sola en unos segundos, con internet.</p>'}
+ catch(e){const e2=$('#autol');if(e2)e2.innerHTML='<p class="muted">Sin conexión. Tus datos siguen guardados en este equipo y se respaldan al volver el internet.</p>'}}
+function autoAbrir(){const l=AUTO.lista||[];if(!l.length)return;modal('Recuperar datos',`<p>¿A qué día quieres volver? Úsalo solo si se borró o cambió algo por error.</p><label class="f"><span>Día</span><select id="autod">${l.map(x=>opt(x.id,cuandoTx(x.fecha).replace(/^./,c=>c.toUpperCase())+(x.nota?' ('+x.nota+')':''),l[0].id)).join('')}</select></label>`,'<button class="btn ghost" data-act="mclose">Cancelar</button><button class="btn" data-act="auto-rest">Continuar</button>')}
 async function autoRest(id){try{toast('Buscando la copia…');const s=await AUTO.texto(id);restore({text:async()=>s},()=>AUTO.guardar(today()+'-antes-'+nowTime().replace(':',''),'antes de restaurar'))}catch(e){toast('No se pudo abrir la copia. Revisa la conexión.','bad')}}
-async function autoDl(id){try{const s=await AUTO.texto(id);await save(`Respaldo_Minilab_${id}.json`,s)}catch(e){toast('No se pudo abrir la copia. Revisa la conexión.','bad')}}
 async function backup(){await save(`Respaldo_Minilab_${today()}.json`,JSON.stringify({app:'Minilab Stock',version:1,fecha:new Date().toISOString(),productos:S.productos,insumos:S.insumos,lotes:S.lotes,movs:S.movs,perfil:S.perfil},null,1))}
 async function restore(file,antes){try{const j=JSON.parse(await file.text());if(j.app!=='Minilab Stock')throw 0;
  confirmBox('Restaurar respaldo',`<p>Se agregarán o reemplazarán <b>${(j.productos||[]).length}</b> productos, <b>${(j.insumos||[]).length}</b> insumos, <b>${(j.lotes||[]).length}</b> lotes y <b>${(j.movs||[]).length}</b> movimientos del ${esc(fdate((j.fecha||'').slice(0,10)))}.</p>${antes?'<p>El stock vuelve a como estaba ese día. Lo que registraste después sigue en el Historial, pero ya no estará descontado, así que revisa las cantidades. Antes de empezar se guarda una copia de lo actual.</p>':''}`,'Restaurar',async()=>{toast('Restaurando…');if(antes){try{await antes()}catch(e){toast('No restauré: no pude guardar antes una copia de lo actual.','bad');return}}for(const c of COLS)for(const o of j[c]||[])if(o&&typeof o.id==='string')await Store.put(c,o);if(j.perfil)await Store.cfg('perfil',{...DEFP,...j.perfil});toast('Respaldo restaurado');render()})}catch(e){toast('El archivo no es un respaldo de Minilab Stock','bad')}}
@@ -1020,8 +1020,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'repo-go':{const p=P(id);if(!p)break;F.elab={...F.elab,env:'',pid:id,n:String(b.dataset.q||''),vol:String(p.volUnidad||''),merma:F.elab.merma||String(S.perfil.merma??5),lote:'',vence:'',fecha:today()};location.hash='#elaborar';break}
  case 'voice':openVoice();break;
  case 'col-pick':{const i=$('#pf [name=color]');i.value=b.dataset.v;tonoSet($('#pf .tono'),b.dataset.v,0);tonoMarca($('#pf'),b.dataset.v);break}
- case 'auto-dl':autoDl(id);break;
- case 'auto-rest':autoRest(id);break;
+ case 'auto-abrir':autoAbrir();break;
+ case 'auto-rest':autoRest($('#autod').value);break;
  case 'elab-col':{const p=P(F.elab.pid);if(!p)break;TONO={pid:p.id,base:color(b.dataset.v),v:0,open:true};Store.put('productos',{...p,color:color(b.dataset.v)});render();break}
  case 'elab-env':{const p=P(F.elab.pid);if(!p){toast('Primero elige el producto','bad');break}F.elab.env=b.dataset.v;F.elab.envp=p.id;F.elab.vol=volEnv(p,b.dataset.v);render();break}
  case 'desp-pick':openPick();break;
