@@ -262,6 +262,12 @@ body{transition:background-color .35s ease,color .35s ease}
 .ni.rd{opacity:.55}
 
 .lgw{position:relative;display:block;width:44px;height:44px;flex:none;font-style:normal}
+.lgw{border-radius:12px;animation:lghalo 5s ease-in-out infinite}
+@keyframes lghalo{0%,100%{box-shadow:0 0 5px 0 rgba(160,240,230,.25)}50%{box-shadow:0 0 15px 4px rgba(190,250,242,.6)}}
+.lgw .shn{position:absolute;inset:0;border-radius:12px;overflow:hidden;pointer-events:none}
+.lgw .shn:before{content:'';position:absolute;top:-30%;bottom:-30%;left:0;width:45%;background:linear-gradient(90deg,transparent,rgba(79,209,197,.5) 30%,rgba(255,255,255,.95) 50%,rgba(79,209,197,.5) 70%,transparent);transform:translateX(-160%) rotate(18deg);animation:lgshine 5s ease-in-out infinite}
+@keyframes lgshine{0%,52%{transform:translateX(-160%) rotate(18deg)}82%,100%{transform:translateX(330%) rotate(18deg)}}
+@media(prefers-reduced-motion:reduce){.lgw,.lgw .shn:before{animation:none!important}}
 .lgw .rg{position:absolute;inset:-5px;border-radius:17px;border:2.5px solid transparent;border-top-color:#fff;border-right-color:rgba(255,255,255,.35);opacity:0;transition:opacity .35s;pointer-events:none}
 .lgw.sync .rg,.lgw.pulse .rg{opacity:1;animation:lgspin 1s linear infinite}
 @keyframes lgspin{to{transform:rotate(360deg)}}
@@ -350,7 +356,7 @@ body{transition:background-color .35s ease,color .35s ease}
 <body>
 <div id="splash" aria-hidden="true"><svg viewBox="0 0 200 200"><circle class="o" pathLength="1" cx="100" cy="100" r="70" transform="rotate(-90 100 100)"/><circle class="i" pathLength="1" cx="100" cy="100" r="58" transform="rotate(-90 100 100)"/><circle class="sw" cx="100" cy="100" r="64"/><circle class="col" style="--n:0" cx="80" cy="82" r="8" fill="#7ee8dc"/><circle class="col" style="--n:1" cx="116" cy="76" r="5.5" fill="#fff"/><circle class="col" style="--n:2" cx="126" cy="108" r="9" fill="#1b9aaa"/><circle class="col" style="--n:3" cx="98" cy="124" r="6" fill="#fff"/><circle class="col" style="--n:4" cx="72" cy="112" r="5" fill="#9fd6e6"/><circle class="col" style="--n:5" cx="102" cy="96" r="4" fill="#fff"/><circle class="col" style="--n:6" cx="130" cy="136" r="3.5" fill="#9fd6e6"/></svg><b>Minilab Stock</b><span>Minilab TNT Osorno</span></div>
 <header class="top"><div class="top-in">
- <a class="brand" role="button" tabindex="0" style="cursor:pointer" data-act="menu" title="Menú de Minilab Stock"><i class="lgw"><i class="rg"></i><img id="hlogo" alt="Logo Minilab TNT Osorno"><i class="okd"></i></i><div><b>Minilab Stock</b><span id="hsub">Minilab TNT Osorno</span></div></a>
+ <a class="brand" role="button" tabindex="0" style="cursor:pointer" data-act="menu" title="Menú de Minilab Stock"><i class="lgw"><i class="rg"></i><img id="hlogo" alt="Logo Minilab TNT Osorno"><i class="shn"></i><i class="okd"></i></i><div><b>Minilab Stock</b><span id="hsub">Minilab TNT Osorno</span></div></a>
  <div class="wx" id="wx" hidden title="Tiempo en Osorno"></div>
  <div class="sync" id="sync"><i></i><span>Conectando…</span></div>
  <button class="hbtn" id="instb" data-act="install" title="Instalar app" aria-label="Instalar app" hidden></button>
