@@ -271,7 +271,7 @@ function envase(f,col,z=1){const c=color(col),k=envK(f),D=[
  [30,76,`<path d="M5 16H25V62A10 10 0 0 1 5 62Z" fill="${c}"/><path class="vo" d="M5 14H25V62A10 10 0 0 1 5 62Z"/><path class="vl" d="M10 24V58"/><rect class="vc" x="2.5" y="2" width="25" height="14" rx="2.5"/><path class="vr" d="M8 5V13M12.7 5V13M17.3 5V13M22 5V13"/>`],
  [58,72,`<path d="M10 16H48Q54 20 54 27V60Q54 69 45 69H13Q4 69 4 60V27Q4 20 10 16Z" fill="${c}"/><path class="vo" d="M10 16H48Q54 20 54 27V60Q54 69 45 69H13Q4 69 4 60V27Q4 20 10 16Z"/><rect class="vt" x="16" y="34" width="26" height="19" rx="3"/><path class="vl" d="M10.5 29V58"/><rect class="vc" x="7" y="3" width="44" height="12" rx="3"/><path class="vr" d="M9 9H49"/>`],
  [36,86,`<path d="M8.5 12H27.5C28 21 33 26 33 38V77Q33 83 27 83H9Q3 83 3 77V38C3 26 8 21 8.5 12Z" fill="${c}"/><path d="M3 74Q18 79 33 74V77Q33 83 27 83H9Q3 83 3 77Z" fill="#000" fill-opacity=".12"/><path class="vo" d="M8.5 12H27.5C28 21 33 26 33 38V77Q33 83 27 83H9Q3 83 3 77V38C3 26 8 21 8.5 12Z"/><path class="vr" d="M9 15H27"/><path class="vl" d="M12.5 21C11.5 27 8.5 31 8.5 39V70"/><rect class="vc" x="5.5" y="2.5" width="25" height="9" rx="2.5"/>`],
- [58,76,`<path d="M7 4H51L54 64Q54 72 46 72H12Q4 72 4 64Z" fill="${c}"/><path class="vz" d="M7 4H51L51.6 15H6.4Z"/><path class="vm" d="M6.2 20H51.8"/><path d="M5 60Q29 48 53 60L54 64Q54 72 46 72H12Q4 72 4 64Z" fill="#000" fill-opacity=".13"/><path class="vo" d="M7 4H51L54 64Q54 72 46 72H12Q4 72 4 64Z"/><path class="vl" d="M12 27L10.8 50"/>`]][k];
+ [54,88,`<path class="vb" d="M22 12H32V23H22Z"/><path class="vo" d="M22.5 12V21M31.5 12V21M19.5 16.5H34.5"/><rect x="3" y="21" width="48" height="65" rx="4.5" fill="${c}"/><path d="M3 73H51V81.5Q51 86 46.5 86H7.5Q3 86 3 81.5Z" fill="#000" fill-opacity=".13"/><rect class="vm" x="7.5" y="25.5" width="39" height="56" rx="2" stroke-opacity=".6"/><path class="vm" d="M7.5 73H46.5" stroke-opacity=".6"/><path class="vl" d="M24 30L20.5 38M30 30L34 37"/><path class="vl" d="M13 34V62"/><rect class="vo" x="3" y="21" width="48" height="65" rx="4.5"/><rect class="vc" x="20" y="2" width="14" height="11.5" rx="2"/><path class="vr" d="M23.5 4.5V11M27 4.5V11M30.5 4.5V11"/>`]][k];
  return`<svg class="ves" width="${D[0]*z}" height="${D[1]*z}" viewBox="0 0 ${D[0]} ${D[1]}" aria-hidden="true">${D[2]}</svg>`}
 /* mL por envase: salen de los lotes con stock; si no hay, del producto */
 const ml=v=>Number(v)>0?nfx(Number(v),1)+'\u00a0mL':'';
@@ -306,7 +306,7 @@ function render(){if(Store.mode==='nube')saveCacheSoon();pending=false;document.
  const v=VIEWS[cur]||VIEWS.inicio;const h=v(),mm=$('#main');if(h===lastHTML&&mm.firstChild){return}lastHTML=h;if(!forceAnim)mm.classList.remove('enter');forceAnim=false;mm.innerHTML=h;after()}
 let lastHTML='',forceAnim=false,schT=0;
 
-const APPV='34';
+const APPV='35';
 function openMenu(){const est=($('#sync span')||{}).textContent||'';const u=Store.user&&Store.user.email||'';const rol={admin:'Administración',editor:'Puede editar',ver:'Solo ver'}[Store.rol]||'';const lab=Store.lab&&Store.lab.nombre||'';
  modal('Minilab Stock',`<div class="mnu"><div class="mnh"><div class="mnl"></div><div><b>Minilab Stock</b><span>Minilab TNT Osorno</span></div></div>
  <div class="mnr"><span>Estado</span><b>${esc(est)}</b></div>${u?`<div class="mnr"><span>Sesión</span><b>${esc(u)}</b></div>`:''}${rol?`<div class="mnr"><span>Permiso</span><b>${esc(rol)}</b></div>`:''}${lab?`<div class="mnr"><span>Laboratorio</span><b>${esc(lab)}</b></div>`:''}<div class="mnr"><span>Versión</span><b>${APPV}</b></div></div>`,
