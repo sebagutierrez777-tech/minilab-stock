@@ -73,7 +73,7 @@ const Store={mode:'cargando',db:null,chains:{},ready:null,_ok:null,labId:null,la
  },
 subscribe(uid,labId){const fs=this.fs,db=this.fsdb;let first=true;const timer=setTimeout(()=>setSync('lento'),20000);
   COLS.forEach(c=>this.unsubs.push(fs.onSnapshot(fs.collection(db,'labs',labId,c),{includeMetadataChanges:true},s=>{S[c]=s.docs.map(d=>({...d.data(),id:d.id}));
-   if(!s.metadata.fromCache){clearTimeout(timer);setSync('ok');if(c==='productos'&&first){first=false;this.offerMigrate()}}schedule()},()=>{clearTimeout(timer);setSync('err')})));
+   if(!s.metadata.fromCache){clearTimeout(timer);setSync('ok');AUTO.listo(c,labId);if(c==='productos'&&first){first=false;this.offerMigrate()}}schedule()},()=>{clearTimeout(timer);setSync('err')})));
   this.unsubs.push(fs.onSnapshot(fs.collection(db,'labs',labId,'cfg'),s=>{s.docs.forEach(d=>{const v=d.data();if(d.id==='lab')S.labcfg=v;if(d.id==='logo')S.logo=typeof v.data==='string'&&v.data.startsWith('data:image/')?v.data:null});applyLogo();schedule()},()=>{}));
   this.unsubs.push(fs.onSnapshot(fs.doc(db,'u',uid,'cfg','perfil'),s=>{if(s.exists())S.perfil={...DEFP,...s.data()};applyLogo();schedule()},()=>{}));
   this.unsubs.push(fs.onSnapshot(fs.doc(db,'labs',labId),s=>{if(!s.exists())return;this.lab={id:labId,...s.data()};const me=(this.lab.miembros||{})[uid];this.rol=me?me.rol:null;
@@ -290,6 +290,20 @@ const filasStock=()=>prods().flatMap(p=>{const l=envases(p.id).filter(e=>envK(e.
 const vessel=p=>envase(p.formato,p.color);
 /* gama clásica de medios de cultivo: color, nombre y ejemplo de referencia */
 const GAMA=[['#dfe9ea','Transparente','Agua, solución salina'],['#f1e6c8','Crema','Recuento en placa'],['#f3e3a1','Amarillo claro','Peptonada, nutritivo'],['#e8cf86','Paja','Mueller Hinton'],['#e9b94a','Amarillo','Sabouraud'],['#e0ad55','Miel','BHI, soya tripticasa'],['#c98a2b','Ámbar','Caldos'],['#9c5f1e','Ámbar oscuro','Bilis esculina'],['#6b3f25','Café','Chocolate'],['#e07f35','Naranjo',''],['#d1492e','Rojo naranja','XLD, TSI'],['#b5303f','Rojo cereza',''],['#8f1822','Rojo sangre','Sangre'],['#dc97a4','Rosado','MacConkey'],['#c9587c','Rosado fuerte',''],['#94609d','Violeta','VRBA'],['#5f3b76','Morado','EMB'],['#a9c98a','Verde claro',''],['#6f7d3a','Verde musgo',''],['#3f7d55','Verde','TCBS'],['#1f5a48','Verde botella','Hektoen'],['#6fb0a0','Verde azulado','CLED'],['#3f6f9f','Azul',''],['#2f2d2b','Negro','Carbón']];
+/* barrita más claro / más oscuro sobre el color elegido */
+function matiz(c,v){const n=[1,3,5].map(i=>parseInt(color(c).slice(i,i+2),16)),k=Math.abs(v)/100;return'#'+n.map(x=>Math.round(v<0?x+(255-x)*k*.85:x*(1-k*.7))).map(x=>Math.max(0,Math.min(255,x)).toString(16).padStart(2,'0')).join('')}
+let TONO={pid:'',base:'',v:0,open:false};
+const tonoBg=c=>`linear-gradient(90deg,${matiz(c,-100)},${matiz(c,-50)},${color(c)},${matiz(c,50)},${matiz(c,100)})`;
+function tono(base,v,f){const c=matiz(base,v);return`<div class="tono" data-base="${color(base)}" data-env="${esc(f)}"><span class="tv">${envase(f,c,.62)}</span><label><span class="tl"><span>Más claro</span><span>Más oscuro</span></span><input type="range" class="tr" min="-100" max="100" step="2" value="${v}" aria-label="Más claro o más oscuro" style="--g:${tonoBg(base)}"></label></div>`}
+/* muestra el tono en vivo; con base nueva la barrita vuelve al centro */
+function tonoSet(box,base,v){if(!box)return'';if(base){box.dataset.base=color(base);const r=box.querySelector('.tr');r.value=v;r.style.setProperty('--g',tonoBg(base))}const c=matiz(box.dataset.base,v);box.querySelector('.tv').innerHTML=envase(box.dataset.env,c,.62);return c}
+function tonoMarca(sc,c){sc.querySelectorAll('.gama button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===c))}
+document.addEventListener('input',e=>{const el=e.target;
+ if(el.classList.contains('tr')){const box=el.closest('.tono'),c=tonoSet(box,'',Number(el.value)),pf=el.closest('#pf');if(pf)pf.querySelector('[name=color]').value=c;tonoMarca(pf||el.closest('.gdet'),c)}
+ else if(el.name==='color'&&el.closest('#pf')){tonoSet($('#pf .tono'),el.value,0);tonoMarca($('#pf'),el.value)}
+ else if(el.name==='formato'&&el.closest('#pf')){const b=$('#pf .tono');b.dataset.env=el.value;tonoSet(b,'',Number(b.querySelector('.tr').value))}});
+document.addEventListener('change',e=>{const el=e.target;if(!el.classList.contains('tr')||!el.closest('.gdet'))return;const p=P(F.elab.pid);if(!p)return;const base=el.closest('.tono').dataset.base,v=Number(el.value);TONO={pid:p.id,base,v,open:true};Store.put('productos',{...p,color:matiz(base,v)});render()});
+document.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('gdet')){if(TONO.pid!==F.elab.pid)TONO={pid:F.elab.pid,base:'',v:0,open:false};TONO.open=e.target.open}},true);
 function gama(sel,act){const s=color(sel).toLowerCase(),fijos=new Set(GAMA.map(x=>x[0])),mios=[...new Set(S.productos.map(p=>color(p.color).toLowerCase()))].filter(c=>!fijos.has(c)).slice(0,12);
  const b=([c,n,e])=>`<button type="button" data-act="${act}" data-v="${c}" aria-pressed="${c===s}"><i style="background:${c}"></i><span>${n}${e?`<small>${e}</small>`:''}</span></button>`;
  return`<div class="gama">${GAMA.map(b).join('')}</div>${mios.length?`<p class="envh gm">Los que ya usas</p><div class="gama mios">${mios.map(c=>`<button type="button" data-act="${act}" data-v="${c}" aria-pressed="${c===s}" aria-label="Color que ya usas ${c}"><i style="background:${c}"></i></button>`).join('')}</div>`:''}`}
@@ -311,7 +325,7 @@ function render(){if(Store.mode==='nube')saveCacheSoon();pending=false;document.
  const v=VIEWS[cur]||VIEWS.inicio;const h=v(),mm=$('#main');if(h===lastHTML&&mm.firstChild){return}lastHTML=h;if(!forceAnim)mm.classList.remove('enter');forceAnim=false;mm.innerHTML=h;after()}
 let lastHTML='',forceAnim=false,schT=0;
 
-const APPV='36';
+const APPV='37';
 function openMenu(){const est=($('#sync span')||{}).textContent||'';const u=Store.user&&Store.user.email||'';const rol={admin:'Administración',editor:'Puede editar',ver:'Solo ver'}[Store.rol]||'';const lab=Store.lab&&Store.lab.nombre||'';
  modal('Minilab Stock',`<div class="mnu"><div class="mnh"><div class="mnl"></div><div><b>Minilab Stock</b><span>Minilab TNT Osorno</span></div></div>
  <div class="mnr"><span>Estado</span><b>${esc(est)}</b></div>${u?`<div class="mnr"><span>Sesión</span><b>${esc(u)}</b></div>`:''}${rol?`<div class="mnr"><span>Permiso</span><b>${esc(rol)}</b></div>`:''}${lab?`<div class="mnr"><span>Laboratorio</span><b>${esc(lab)}</b></div>`:''}<div class="mnr"><span>Versión</span><b>${APPV}</b></div></div>`,
@@ -327,7 +341,7 @@ let routed=false;
 function route(){const h=(location.hash||'').slice(1);const dm=/^(lote|mov)-(.+)$/.exec(h);const go=(anim)=>{cur=dm?(dm[1]==='lote'?'stock':'historial'):VIEWS[h]?h:'inicio';lastHTML='';forceAnim=!!anim;if(anim&&(VIEWS[h]?h:'inicio')==='inicio')phrI++;render();window.scrollTo(0,0);const m=$('#main');m.classList.remove('enter');if(anim){void m.offsetWidth;m.classList.add('enter')}FX.run(m);if(dm)deepOpen(dm[1],dm[2])};
  if(routed&&document.startViewTransition&&!matchMedia('(prefers-reduced-motion:reduce)').matches){try{document.startViewTransition(()=>go(false))}catch(e){go(true)}}else go(true);routed=true}
 window.addEventListener('hashchange',route);
-function after(){updateBell();updTheme();if(FX.want){FX.want=false;FX.run($('#main'))}const on=document.querySelector('.chips .on');if(on){const c=on.parentElement;c.style.scrollBehavior='auto';c.scrollLeft=on.offsetLeft-(c.clientWidth-on.offsetWidth)/2;c.style.scrollBehavior=''}if(chartRO){chartRO.disconnect();chartRO=null}const box=$('#chart');if(box){chartRO=new ResizeObserver(drawChart);chartRO.observe(box)}}
+function after(){updateBell();updTheme();if(cur==='exportar')autoLista();if(FX.want){FX.want=false;FX.run($('#main'))}const on=document.querySelector('.chips .on');if(on){const c=on.parentElement;c.style.scrollBehavior='auto';c.scrollLeft=on.offsetLeft-(c.clientWidth-on.offsetWidth)/2;c.style.scrollBehavior=''}if(chartRO){chartRO.disconnect();chartRO=null}const box=$('#chart');if(box){chartRO=new ResizeObserver(drawChart);chartRO.observe(box)}}
 const opt=(v,l,sel)=>`<option value="${esc(v)}"${String(v)===String(sel)?' selected':''}>${esc(l)}</option>`;
 const fld=(lab,html,cls='')=>`<label class="f ${cls}">${lab}${html}</label>`;
 const inp=(f,val,attrs='')=>`<input data-f="${f}" value="${esc(val)}" ${attrs}>`;
@@ -462,7 +476,7 @@ elaborar(){
  return`<div class="vh"><div><h1>Elaborar</h1><p>Calcula exactamente cuánto pesar, registra el lote y descuenta los insumos.</p></div></div>
  <div class="work"><section class="card"><div class="fgrid">
  ${fld('Producto',`<select data-f="elab.pid">${opt('','Elige un medio o caldo',f.pid)}${prods().map(p=>opt(p.id,nomV(p),f.pid)).join('')}</select>`,'')}
- ${UI==='nueva'?'</div><p class="envh">¿En qué envase?</p>'+envPick(p,p&&f.envp===p.id&&f.env||(p?p.formato:'Placa'),'elab-env')+(p?`<details class="gdet"><summary><i style="background:${color(p.color)}"></i>Color del medio<span>Cambiar</span></summary>${gama(p.color,'elab-col')}</details>`:'')+'<div class="fgrid">':''}
+ ${UI==='nueva'?'</div><p class="envh">¿En qué envase?</p>'+envPick(p,p&&f.envp===p.id&&f.env||(p?p.formato:'Placa'),'elab-env')+(p?(()=>{const t=TONO.pid===p.id&&TONO.base&&matiz(TONO.base,TONO.v)===color(p.color).toLowerCase(),fe=f.envp===p.id&&f.env||p.formato;return`<details class="gdet"${TONO.pid===p.id&&TONO.open?' open':''}><summary><i style="background:${color(p.color)}"></i>Color del medio<span>Cambiar</span></summary>${gama(p.color,'elab-col')}${tono(t?TONO.base:p.color,t?TONO.v:0,fe)}</details>`})():'')+'<div class="fgrid">':''}
  ${fld('Unidades a preparar',inp('elab.n',f.n,'inputmode="decimal" placeholder="Ej: 40"'))}
  ${fld('mL por unidad',inp('elab.vol',f.vol,'inputmode="decimal"'))}
  ${fld('Fecha',inp('elab.fecha',f.fecha,'type="date"'))}
@@ -492,6 +506,7 @@ exportar(){const mes=F.exp.mes;
  <section class="card"><h2>Informe de stock</h2><p class="muted">PDF con productos, lotes activos, insumos, estado y vencimientos. Incluye firma de responsable.</p><button class="btn" data-act="pdf-stock">${ic('down')} Descargar PDF</button></section>
  <section class="card"><h2>Informe mensual</h2><p class="muted">PDF con las elaboraciones, despachos y ajustes del mes, con sus notas.</p><div class="row"><input type="month" data-f="exp.mes" value="${esc(mes)}" style="max-width:190px" aria-label="Mes"><button class="btn" data-act="pdf-mes">${ic('down')} PDF</button></div></section>
  <section class="card"><h2>Libro Excel</h2><p class="muted">Un .xlsx con hojas de Productos, Lotes, Insumos y Movimientos.</p><button class="btn ghost" data-act="xlsx">${ic('down')} Descargar Excel</button></section>
+ <section class="card"><h2>Copias automáticas</h2><p class="muted">La app guarda sola una copia al día en la nube y conserva los últimos 14 días. Restaurar devuelve lo borrado o cambiado a como estaba ese día.</p><div id="autol"><p class="muted">Cargando…</p></div></section>
  <section class="card"><h2>Respaldo</h2><p class="muted">Copia completa de los datos (JSON) para guardar o restaurar.</p><div class="row"><button class="btn ghost" data-act="backup">${ic('down')} Respaldo</button><label class="btn ghost">Restaurar<input type="file" accept=".json,application/json" id="restore" hidden></label></div></section>
  </div>
  <h2 style="margin:26px 0 12px">Vista previa del informe de stock</h2>${preview()}`},
@@ -598,7 +613,7 @@ function openProd(id){const p=id?P(id):{nombre:'',codigo:'',categoria:'Agares',f
  ${fld('Categoría',`<select name="categoria">${CATS.map(c=>opt(c,c,catOf(p))).join('')}</select>`)}${fld('Formato',`<select name="formato">${(FORMS.includes(p.formato)?FORMS:FORMS.concat(p.formato)).map(c=>opt(c,c,p.formato)).join('')}</select>`)}
  ${fld('mL por unidad',`<input name="volUnidad" inputmode="decimal" value="${esc(p.volUnidad)}">`)}${fld('Stock mínimo',`<input name="minimo" inputmode="decimal" value="${esc(p.minimo)}">`)}
  ${fld('Vida útil (meses)',`<input name="vidaMeses" inputmode="decimal" value="${esc(vidaMes(p))}">`)}
- </div><div class="gbox"><p class="envh gm">Color del medio</p>${gama(p.color,'col-pick')}<label class="gotro"><input type="color" name="color" value="${color(p.color)}"><span>Otro color</span></label></div>
+ </div><div class="gbox"><p class="envh gm">Color del medio</p>${gama(p.color,'col-pick')}${tono(p.color,0,p.formato||'Placa')}<label class="gotro"><input type="color" name="color" value="${color(p.color)}"><span>Otro color</span></label></div>
  <h3 style="margin:18px 0 4px">Receta</h3><p class="small muted" style="margin:0 0 10px">Según la etiqueta del fabricante. Ej: Mueller Hinton 38 g/L · sangre de cordero 50 mL/L (5%) · placa Petri 1 por unidad.</p>
  <div id="recRows">${(p.receta||[]).map(recRow).join('')||recRow()}</div><button type="button" class="btn sm ghost" data-act="rec-add">${ic('plus')} Agregar insumo</button>
  ${S.insumos.length?'':'<p class="alert warn">Primero crea tus insumos en la sección Insumos para poder armar la receta.</p>'}
@@ -892,9 +907,29 @@ async function xlsx(){toast('Preparando Excel…');try{await load(XLSXJS)}catch(
  add('Insumos',insums().map(x=>({Insumo:x.nombre,Marca:x.marca||'',Tipo:x.tipo,Unidad:x.unidad,Envase:x.envase||'','Contenido por envase':Number(x.contenido||0),Stock:Number(x.cantidad||0),Minimo:Number(x.minimo||0),Proveedor:x.proveedor,Lote:x.lote,Vence:x.vence})),[32,16,18,8,12,14,10,10,18,12,12]);
  add('Movimientos',S.movs.slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).map(m=>({Fecha:(m.fecha||'').replace('T',' '),Tipo:m.tipo==='despacho'?'despacho':m.tipo,Producto:conEnv(m),Insumo:m.insumo||'',Lote:m.loteCod||(m.lotes||[]).map(l=>l.cod).join(', '),Cantidad:Number(m.delta??m.cantidad??0),Cliente:m.cliente||'',Detalle:m.detalle||'',Anulado:m.anulado?'Sí':''})),[17,12,22,22,20,10,22,30,8]);
  const buf=X.write(wb,{bookType:'xlsx',type:'array'});await save(`Minilab_Stock_${today()}.xlsx`,new Blob([buf]))}
+/* ---- copia automática diaria en la nube (labs/{id}/respaldos): guarda los últimos 14 días ---- */
+const AUTO={dias:14,ok:new Set(),lab:'',busy:false,lista:null,
+ listo(c,lab){if(this.lab!==lab){this.lab=lab;this.ok.clear();this.lista=null}this.ok.add(c);if(this.ok.size===COLS.length){clearTimeout(this.t);this.t=setTimeout(()=>this.diaria(),4000)}},
+ col(){return Store.fs.collection(Store.fsdb,'labs',Store.labId,'respaldos')},
+ doc(id){return Store.fs.doc(Store.fsdb,'labs',Store.labId,'respaldos',id)},
+ hecho(v){const k='minilab.auto.'+Store.labId;try{if(v)localStorage.setItem(k,v);return localStorage.getItem(k)}catch(e){return''}},
+ async guardar(id,nota){const s=JSON.stringify({app:'Minilab Stock',version:1,fecha:new Date().toISOString(),productos:S.productos,insumos:S.insumos,lotes:S.lotes,movs:S.movs}),T=250000,n=Math.ceil(s.length/T);
+  for(let i=0;i<n;i++)await Store.fs.setDoc(this.doc(id+'_'+i),{parte:i,de:id,t:s.slice(i*T,(i+1)*T)});
+  await Store.fs.setDoc(this.doc(id),{meta:true,fecha:new Date().toISOString(),partes:n,largo:s.length,nota:nota||'',productos:S.productos.length,insumos:S.insumos.length,lotes:S.lotes.length,movs:S.movs.length});this.lista=null},
+ async cargar(){const q=await Store.fs.getDocs(Store.fs.query(this.col(),Store.fs.where('meta','==',true)));this.lista=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.fecha.localeCompare(a.fecha));return this.lista},
+ async diaria(){const hoy=today();if(this.busy||Store.mode!=='nube'||!Store.labId||!Store.fs||!Store.rol||Store.rol==='ver'||!S.productos.length||this.hecho()===hoy)return;this.busy=true;
+  try{const l=await this.cargar();if(!l.some(x=>x.id===hoy)){await this.guardar(hoy);const lim=new Date(Date.now()-this.dias*864e5).toISOString();for(const x of l.filter(x=>x.fecha<lim)){await Store.fs.deleteDoc(this.doc(x.id));for(let i=0;i<x.partes;i++)await Store.fs.deleteDoc(this.doc(x.id+'_'+i))}}
+   this.hecho(hoy);if(cur==='exportar')autoLista()}catch(e){console.warn('copia automática',e)}this.busy=false},
+ async texto(id){const m=(this.lista||await this.cargar()).find(x=>x.id===id);if(!m)throw 0;let s='';for(let i=0;i<m.partes;i++){const d=await Store.fs.getDoc(this.doc(id+'_'+i));if(!d.exists())throw 0;s+=d.data().t}if(s.length!==m.largo)throw 0;return s}};
+async function autoLista(){const el=$('#autol');if(!el)return;if(Store.mode!=='nube'||!Store.labId){el.innerHTML='<p class="muted">Disponible cuando la app está conectada a la nube.</p>';return}
+ try{const l=AUTO.lista||await AUTO.cargar();const e2=$('#autol');if(!e2)return;
+  const li=x=>`<li><span class="grow"><b>${esc(new Date(x.fecha).toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'}))}</b><br><span class="small muted">${esc(new Date(x.fecha).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'}))} · ${nf(x.productos)} productos, ${nf(x.lotes)} lotes, ${nf(x.movs)} movimientos${x.nota?' · '+esc(x.nota):''}</span></span><button class="btn sm ghost" data-act="auto-dl" data-id="${esc(x.id)}">Descargar</button>${Store.rol==='admin'?`<button class="btn sm ghost" data-act="auto-rest" data-id="${esc(x.id)}">Restaurar</button>`:''}</li>`;e2.innerHTML=l.length?`<ul class="list auto">${l.slice(0,3).map(li).join('')}</ul>${l.length>3?`<details class="amas"><summary>Ver ${l.length-3} más</summary><ul class="list auto">${l.slice(3).map(li).join('')}</ul></details>`:''}`:'<p class="muted">La primera copia se crea sola en unos segundos, con internet.</p>'}
+ catch(e){const e2=$('#autol');if(e2)e2.innerHTML='<p class="muted">Conéctate a internet para ver las copias.</p>'}}
+async function autoRest(id){try{toast('Buscando la copia…');const s=await AUTO.texto(id);restore({text:async()=>s},()=>AUTO.guardar(today()+'-antes-'+nowTime().replace(':',''),'antes de restaurar'))}catch(e){toast('No se pudo abrir la copia. Revisa la conexión.','bad')}}
+async function autoDl(id){try{const s=await AUTO.texto(id);await save(`Respaldo_Minilab_${id}.json`,s)}catch(e){toast('No se pudo abrir la copia. Revisa la conexión.','bad')}}
 async function backup(){await save(`Respaldo_Minilab_${today()}.json`,JSON.stringify({app:'Minilab Stock',version:1,fecha:new Date().toISOString(),productos:S.productos,insumos:S.insumos,lotes:S.lotes,movs:S.movs,perfil:S.perfil},null,1))}
-async function restore(file){try{const j=JSON.parse(await file.text());if(j.app!=='Minilab Stock')throw 0;
- confirmBox('Restaurar respaldo',`<p>Se agregarán o reemplazarán <b>${(j.productos||[]).length}</b> productos, <b>${(j.insumos||[]).length}</b> insumos, <b>${(j.lotes||[]).length}</b> lotes y <b>${(j.movs||[]).length}</b> movimientos del ${esc(fdate((j.fecha||'').slice(0,10)))}.</p>`,'Restaurar',async()=>{toast('Restaurando…');for(const c of COLS)for(const o of j[c]||[])if(o&&typeof o.id==='string')await Store.put(c,o);if(j.perfil)await Store.cfg('perfil',{...DEFP,...j.perfil});toast('Respaldo restaurado');render()})}catch(e){toast('El archivo no es un respaldo de Minilab Stock','bad')}}
+async function restore(file,antes){try{const j=JSON.parse(await file.text());if(j.app!=='Minilab Stock')throw 0;
+ confirmBox('Restaurar respaldo',`<p>Se agregarán o reemplazarán <b>${(j.productos||[]).length}</b> productos, <b>${(j.insumos||[]).length}</b> insumos, <b>${(j.lotes||[]).length}</b> lotes y <b>${(j.movs||[]).length}</b> movimientos del ${esc(fdate((j.fecha||'').slice(0,10)))}.</p>${antes?'<p>El stock vuelve a como estaba ese día. Lo que registraste después sigue en el Historial, pero ya no estará descontado, así que revisa las cantidades. Antes de empezar se guarda una copia de lo actual.</p>':''}`,'Restaurar',async()=>{toast('Restaurando…');if(antes){try{await antes()}catch(e){toast('No restauré: no pude guardar antes una copia de lo actual.','bad');return}}for(const c of COLS)for(const o of j[c]||[])if(o&&typeof o.id==='string')await Store.put(c,o);if(j.perfil)await Store.cfg('perfil',{...DEFP,...j.perfil});toast('Respaldo restaurado');render()})}catch(e){toast('El archivo no es un respaldo de Minilab Stock','bad')}}
 const avatarHTML=(cls='')=>S.perfil.foto?`<img class="avatar ${cls}" src="${esc(S.perfil.foto)}" alt="Foto de ${esc(S.perfil.nombre)}">`:`<div class="avatar ${cls}">${esc((S.perfil.nombre||'V').charAt(0).toUpperCase())}</div>`;
 async function setFoto(file){try{const url=await new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(file)});const i=await imgLoad(url);const s=Math.min(i.naturalWidth,i.naturalHeight),c=document.createElement('canvas');c.width=c.height=256;c.getContext('2d').drawImage(i,(i.naturalWidth-s)/2,(i.naturalHeight-s)/2,s,s,0,0,256,256);
  await Store.cfg('perfil',{...S.perfil,foto:c.toDataURL('image/jpeg',.85)});toast('Foto actualizada');render()}catch(e){toast('No se pudo leer la imagen','bad')}}
@@ -984,8 +1019,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'guia-go':{const ids=[...document.querySelectorAll('#gf input[name=g]:checked')].map(x=>x.value);if(!ids.length){toast('Marca al menos un producto','bad');break}closeModal();pdfGuia(ids);break}
  case 'repo-go':{const p=P(id);if(!p)break;F.elab={...F.elab,env:'',pid:id,n:String(b.dataset.q||''),vol:String(p.volUnidad||''),merma:F.elab.merma||String(S.perfil.merma??5),lote:'',vence:'',fecha:today()};location.hash='#elaborar';break}
  case 'voice':openVoice();break;
- case 'col-pick':{const i=$('#pf [name=color]');i.value=b.dataset.v;document.querySelectorAll('#pf .gama button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===b.dataset.v));break}
- case 'elab-col':{const p=P(F.elab.pid);if(!p)break;Store.put('productos',{...p,color:color(b.dataset.v)});toast('Color guardado en '+p.nombre);render();break}
+ case 'col-pick':{const i=$('#pf [name=color]');i.value=b.dataset.v;tonoSet($('#pf .tono'),b.dataset.v,0);tonoMarca($('#pf'),b.dataset.v);break}
+ case 'auto-dl':autoDl(id);break;
+ case 'auto-rest':autoRest(id);break;
+ case 'elab-col':{const p=P(F.elab.pid);if(!p)break;TONO={pid:p.id,base:color(b.dataset.v),v:0,open:true};Store.put('productos',{...p,color:color(b.dataset.v)});render();break}
  case 'elab-env':{const p=P(F.elab.pid);if(!p){toast('Primero elige el producto','bad');break}F.elab.env=b.dataset.v;F.elab.envp=p.id;F.elab.vol=volEnv(p,b.dataset.v);render();break}
  case 'desp-pick':openPick();break;
  case 'lote-ver':openLoteInfo(id);break;

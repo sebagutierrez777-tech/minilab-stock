@@ -1,12 +1,18 @@
 // Minilab Stock: funciona sin internet y se actualiza sola cuando hay conexión.
-const V = 'minilab-v36';
+const V = 'minilab-v37';
 const FONTS = ['outfit','inter','nunito','quicksand','playfair-display','lora'].map(f => `./fonts/${f}-latin-wght-normal.woff2`)
   .concat([400, 500, 600].map(w => `./fonts/poppins-latin-${w}-normal.woff2`));
 const SHELL = ['./', './index.html', './app.js', './qr.js', './firebase-config.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', ...FONTS];
 
+// Librerías necesarias para abrir, exportar y guardar sin señal, incluso después de una actualización.
+const LIBS = ['app', 'firestore', 'auth'].map(m => `https://www.gstatic.com/firebasejs/10.12.2/firebase-${m}.js`).concat([
+  'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js',
+  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js']);
+
 self.addEventListener('install', e => {
   // Se baja siempre la versión fresca (sin usar la copia vieja del navegador).
-  e.waitUntil(caches.open(V).then(c => Promise.all(SHELL.map(u => fetch(new Request(u, { cache: 'reload' })).then(r => r.ok && c.put(u, r)).catch(() => {})))));
+  e.waitUntil(caches.open(V).then(c => Promise.all(SHELL.map(u => fetch(new Request(u, { cache: 'reload' })).then(r => r.ok && c.put(u, r)).catch(() => {})).concat(LIBS.map(u => fetch(u).then(r => r.ok && c.put(u, r)).catch(() => {}))))));
   self.skipWaiting();
 });
 
@@ -30,7 +36,7 @@ self.addEventListener('fetch', e => {
   }
   // Librerías y fuentes: copia guardada primero.
   if (/cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|www\.gstatic\.com\/firebasejs/.test(u.href)) {
-    e.respondWith(caches.match(r).then(m => m || fetch(r).then(res => {
+    e.respondWith(caches.match(r, { ignoreVary: true }).then(m => m || fetch(r).then(res => {
       const c = res.clone();
       caches.open(V).then(ca => ca.put(r, c));
       return res;
