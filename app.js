@@ -201,7 +201,7 @@ const subOf=x=>{const t=x.tipo||'';if(SUBS.includes(t))return t;if(t==='Medio de
 const recsOf=x=>Array.isArray(x.recs)&&x.recs.length?x.recs:x.lote||x.vence||x.recepcion||x.notas?[{lote:x.lote||'',vence:x.vence||'',recep:x.recepcion||'',nota:x.notas||''}]:[];
 const conRecs=(x,rs)=>{const l=rs.filter(r=>r.lote||r.vence||r.recep||r.nota).sort((a,b)=>(a.vence||'9999').localeCompare(b.vence||'9999')),p=l[0]||{};return{...x,recs:l,lote:p.lote||'',vence:p.vence||'',recepcion:p.recep||'',notas:p.nota||''}};
 const sumaRec=(x,r)=>{const l=Number(x.cantidad||0)>0?recsOf(x).slice():[],i=l.findIndex(y=>r.lote&&y.lote===r.lote&&(!r.vence||!y.vence||y.vence===r.vence));if(i>=0)l[i]={...l[i],...Object.fromEntries(Object.entries(r).filter(([,v])=>v))};else l.push(r);return conRecs(x,l)};
-const insums=()=>S.insumos.slice().sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||''));
+const insums=()=>S.insumos.slice().sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||'','es',{numeric:true}));
 const movsOk=()=>S.movs.filter(m=>!m.anulado);
 function estado(st,min){if(st<=0)return['bad','Agotado'];if(st<Number(min||0))return['warn','Bajo mínimo'];return['ok','Disponible']}
 function proxVence(pid){const l=lotesDe(pid)[0];return l?l.vence:''}
@@ -335,7 +335,7 @@ function render(){if(Store.mode==='nube')saveCacheSoon();pending=false;document.
  const v=VIEWS[cur]||VIEWS.inicio;const h=v(),mm=$('#main');if(h===lastHTML&&mm.firstChild){return}lastHTML=h;if(!forceAnim)mm.classList.remove('enter');forceAnim=false;mm.innerHTML=h;after()}
 let lastHTML='',forceAnim=false,schT=0;
 
-const APPV='39';
+const APPV='40';
 function openMenu(){const est=($('#sync span')||{}).textContent||'';const u=Store.user&&Store.user.email||'';const rol={admin:'Administración',editor:'Puede editar',ver:'Solo ver'}[Store.rol]||'';const lab=Store.lab&&Store.lab.nombre||'';
  modal('Minilab Stock',`<div class="mnu"><div class="mnh"><div class="mnl"></div><div><b>Minilab Stock</b><span>Minilab TNT Osorno</span></div></div>
  <div class="mnr"><span>Estado</span><b>${esc(est)}</b></div>${u?`<div class="mnr"><span>Sesión</span><b>${esc(u)}</b></div>`:''}${rol?`<div class="mnr"><span>Permiso</span><b>${esc(rol)}</b></div>`:''}${lab?`<div class="mnr"><span>Laboratorio</span><b>${esc(lab)}</b></div>`:''}<div class="mnr"><span>Versión</span><b>${APPV}</b></div></div>`,
@@ -478,7 +478,7 @@ stock(){
 insumos(){
  const f=F.ins,q=norm(f.q),todos=insums(),list=todos.filter(x=>q?norm([x.nombre,subOf(x),x.marca,x.proveedor,...recsOf(x).map(r=>r.lote+' '+r.nota)].join(' ')).includes(q):subOf(x)===f.sub);
  const lot=(x,r)=>{const d=daysTo(r.vence);return`<div class="lr"><div><span>Lote</span><b>${esc(r.lote||'—')}</b></div><div><span>Vence</span><b class="${r.vence&&d<0?'bad':''}">${r.vence?fdate(r.vence):'—'}</b>${r.vence&&d<0?'<span class="chip bad">Vencido</span>':r.vence&&d<=30?'<span class="chip warn">Pronto</span>':''}</div><div><span>Recepción</span><b>${r.recep?fdate(r.recep):'—'}</b></div>${r.nota?`<p>${esc(r.nota)}</p>`:''}</div>`};
- return`<div class="vh"><div><h1>Inventario</h1><p>Lo que recibes y usas para elaborar, ordenado por tipo.</p></div><div class="row"><button class="btn ghost" data-act="ins-scan">Escanear etiqueta</button><button class="btn" data-act="ins-new">${ic('plus')} Agregar ${SUB1[f.sub]}</button></div></div>
+ return`<div class="vh"><div><h1>Inventario</h1><p>Lo que recibes y usas para elaborar, ordenado por tipo.</p></div><div class="row"><button class="btn ghost" data-act="ins-scan">Escanear etiqueta</button><button class="btn ghost" data-act="inv-exp">${ic('down')} Exportar</button><button class="btn" data-act="ins-new">${ic('plus')} Agregar ${SUB1[f.sub]}</button></div></div>
  <div class="subs" role="group" aria-label="Subcategorías">${SUBS.map(s=>`<button data-act="ins-sub" data-v="${s}" aria-pressed="${!q&&s===f.sub}"><span>${s}</span><b>${todos.filter(x=>subOf(x)===s).length}</b></button>`).join('')}</div>
  <div style="margin-bottom:16px">${sbox('ins.q',f.q,'Buscar en todo el inventario')}</div>
  ${list.length?`<div class="inv">${list.map(x=>{const n=Number(x.cantidad||0),[c,t]=estado(n,x.minimo),rs=recsOf(x);return`<article class="ic1"><div class="ih"><div><h3>${esc(x.nombre)}</h3>${x.marca?`<p class="mk">Marca <b>${esc(x.marca)}</b></p>`:''}${q?`<p class="muted small">${subOf(x)}</p>`:''}${Number(x.contenido)>0?`<p class="muted small">${esc(x.envase||'Envase')} de ${nf(x.contenido)} ${esc(x.unidad)}${x.apertura?` · abierto el ${fdate(x.apertura)}`:''}</p>`:''}<span class="chip ${c}">${t}</span></div><p class="iq${c==='ok'?'':' lo'}"><b>${nfx(n,2)}</b>${x.unidad==='unid'?(n===1?'unidad':'unidades'):esc(x.unidad)}${Number(x.minimo)>0?`<br>mín. ${nfx(Number(x.minimo),2)}`:''}</p></div>
@@ -893,6 +893,23 @@ function pdfKpis(doc,y,items){const w=(182-(items.length-1)*4)/items.length;item
 function pdfSection(doc,y,t){if(y>255){doc.addPage();y=40}doc.setTextColor(10,37,64);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text(pt(t),14,y);return y+3}
 const TBL={theme:'grid',margin:{top:38,left:14,right:14,bottom:18},styles:{font:'helvetica',fontSize:8.4,cellPadding:2.1,lineColor:[220,232,230],lineWidth:.2,textColor:[23,40,42]},headStyles:{fillColor:[10,37,64],textColor:255,fontStyle:'bold'},alternateRowStyles:{fillColor:[245,250,249]},footStyles:{fillColor:[255,242,214],textColor:[58,38,0],fontStyle:'bold'}};
 function stCell(d){if(d.section!=='body'||d.column.dataKey!=='est')return;const v=d.cell.raw;d.cell.styles.fontStyle='bold';d.cell.styles.textColor=v==='Agotado'||v==='Vencido'?[198,47,58]:v==='Bajo mínimo'||v==='Por vencer'?[179,107,0]:[24,134,75]}
+const insOrd=()=>insums().sort((x,y)=>SUBS.indexOf(subOf(x))-SUBS.indexOf(subOf(y))),INVW=[20,32,16,8,11,10,14,12,12,30,12,14,18],invFilas=xs=>xs.flatMap(x=>{const rs=recsOf(x);return(rs.length?rs:[{}]).map((r,k)=>({Subcategoria:subOf(x),Nombre:x.nombre,Marca:x.marca||'',Unidad:x.unidad,'Stock total':k?'':Number(x.cantidad||0),Minimo:k?'':Number(x.minimo||0),Lote:r.lote||'',Vence:r.vence||'',Recepcion:r.recep||'',Notas:r.nota||'',Envase:x.envase||'','Contenido por envase':Number(x.contenido||0),Proveedor:x.proveedor||''}))});
+/* ---- exportar solo el inventario (todo o una subcategoría) ---- */
+function openInvExp(){const xs=insums();if(!xs.length){toast('Todavía no hay insumos para exportar','bad');return}
+ modal('Exportar inventario',`${fld('Qué quieres exportar',`<select id="ivq">${opt('','Todo el inventario ('+nf(xs.length)+')','')}${SUBS.map(k=>{const n=xs.filter(x=>subOf(x)===k).length;return n?opt(k,k+' ('+nf(n)+')',''):''}).join('')}</select>`)}<p class="muted small" style="margin-top:12px">Incluye cantidad, lote, vencimiento, fecha de recepción y notas. El PDF sale con el logo, listo para enviar o imprimir; el Excel sirve para ordenar y filtrar.</p>`,`<button class="btn ghost" data-act="inv-xlsx">${ic('down')} Excel</button><button class="btn" data-act="inv-pdf">${ic('down')} PDF</button>`)}
+const invSel=()=>{const k=($('#ivq')||{}).value||'';return[k,insOrd().filter(x=>!k||subOf(x)===k)]},invFile=k=>'Inventario_Minilab_'+(k?k.replace(/ /g,'_')+'_':'')+today();
+async function invXlsx(){const[k,xs]=invSel();closeModal();toast('Preparando Excel…');try{await load(XLSXJS)}catch(e){toast('No se pudo cargar el generador de Excel.','bad');return}
+ const X=window.XLSX,wb=X.utils.book_new(),ws=X.utils.json_to_sheet(invFilas(xs));ws['!cols']=INVW.map(x=>({wch:x}));ws['!autofilter']={ref:ws['!ref']};X.utils.book_append_sheet(wb,ws,'Inventario');
+ await save(invFile(k)+'.xlsx',new Blob([X.write(wb,{bookType:'xlsx',type:'array'})]))}
+async function invPdf(){const[k,xs]=invSel();closeModal();toast('Preparando PDF…');try{await pdfLibs()}catch(e){toast('No se pudo cargar el generador de PDF. Revisa tu conexión.','bad');return}
+ const{jsPDF}=window.jspdf,doc=new jsPDF({unit:'mm',format:'a4'}),logo=await logoPNG(),est=x=>estado(Number(x.cantidad||0),x.minimo),conQ=xs.filter(x=>Number(x.cantidad||0)>0),vs=conQ.flatMap(x=>recsOf(x)).filter(r=>r.vence).map(r=>daysTo(r.vence));
+ let y=pdfKpis(doc,40,[['Insumos',nf(xs.length)],['Agotados o bajo mínimo',nf(xs.filter(x=>est(x)[0]!=='ok').length)],['Lotes por vencer (30 días)',nf(vs.filter(d=>d>=0&&d<=30).length)],['Lotes vencidos',nf(vs.filter(d=>d<0).length)]]);
+ SUBS.forEach(g=>{const l=xs.filter(x=>subOf(x)===g);if(!l.length)return;y=pdfSection(doc,y,g);
+  doc.autoTable({...TBL,startY:y+1,rowPageBreak:'avoid',columns:[{header:'Nombre',dataKey:'n'},{header:'Cantidad',dataKey:'s'},{header:'Estado',dataKey:'est'},{header:'Lote',dataKey:'l'},{header:'Vence',dataKey:'v'},{header:'Recepción',dataKey:'r'},{header:'Notas',dataKey:'o'}],
+   body:l.flatMap(x=>{const rs=recsOf(x);return(rs.length?rs:[{}]).map((r,i)=>({n:pt(iname(x)),s:i?'':pt(nfx(Number(x.cantidad||0),2)+' '+x.unidad),est:i?'':est(x)[1],l:pt(r.lote||'-'),v:r.vence?fdate(r.vence):'-',r:r.recep?fdate(r.recep):'-',o:pt(r.nota||''),d:r.vence&&Number(x.cantidad||0)>0?daysTo(r.vence):null}))}),
+   columnStyles:{n:{cellWidth:44},s:{cellWidth:23,halign:'right'},est:{cellWidth:23},l:{cellWidth:22},v:{cellWidth:22},r:{cellWidth:22}},
+   didParseCell:d=>{stCell(d);if(d.section==='head'&&d.column.dataKey==='s')d.cell.styles.halign='right';const t=d.section==='body'&&d.column.dataKey==='v'?d.row.raw.d:null;if(t!==null&&t<=30){d.cell.styles.fontStyle='bold';d.cell.styles.textColor=t<0?[198,47,58]:[179,107,0]}}});y=doc.lastAutoTable.finalY+10});
+ pdfFrame(doc,'Inventario',(k||'Todas las subcategorías')+' al '+new Date().toLocaleDateString('es-CL'),logo);await save(invFile(k)+'.pdf',doc.output('blob'))}
 async function pdfStock(){toast('Preparando PDF…');try{await pdfLibs()}catch(e){toast('No se pudo cargar el generador de PDF. Revisa tu conexión.','bad');return}
  const{jsPDF}=window.jspdf;const doc=new jsPDF({unit:'mm',format:'a4'});const logo=await logoPNG();const ps=prods();const al=alertas();
  const units=ps.reduce((s,p)=>s+stockDe(p.id),0);let y=pdfKpis(doc,40,[['Productos',nf(ps.length)],['Unidades en stock',nf(units)],['Lotes activos',nf(S.lotes.filter(l=>Number(l.restante)>0).length)],['Avisos',nf(al.length)]]);
@@ -924,7 +941,7 @@ async function xlsx(){toast('Preparando Excel…');try{await load(XLSXJS)}catch(
  const add=(name,rows,w)=>{const ws=X.utils.json_to_sheet(rows.length?rows:[{Info:'Sin datos'}]);ws['!cols']=w.map(x=>({wch:x}));X.utils.book_append_sheet(wb,ws,name)};
  add('Productos',filasStock().map(x=>{const p=x.p;return{Producto:p.nombre,Codigo:p.codigo,Categoria:catOf(p),Formato:x.f,'mL por unidad':x.vol,Stock:x.s,Minimo:x.min===null?'':x.min,Estado:x.e[1],'Proximo vencimiento':x.v,Receta:(p.receta||[]).map(r=>{const i=I(r.insumoId);return`${i?i.nombre:'?'} ${r.cant} ${r.base==='u'?'por unidad':r.base}`}).join('; ')}}),[26,8,18,20,12,9,9,13,16,60]);
  add('Lotes',S.lotes.slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).map(l=>{const p=P(l.productoId);return{Lote:l.codigo,Producto:p?p.nombre:'',Envase:fmtL(l),Elaborado:l.fecha,Vence:l.vence,Inicial:Number(l.cantidad),Disponible:Number(l.restante)}}),[20,24,20,12,12,9,11]);
- add('Inventario',insums().sort((x,y)=>SUBS.indexOf(subOf(x))-SUBS.indexOf(subOf(y))).flatMap(x=>{const rs=recsOf(x);return(rs.length?rs:[{}]).map((r,k)=>({Subcategoria:subOf(x),Nombre:x.nombre,Marca:x.marca||'',Unidad:x.unidad,'Stock total':k?'':Number(x.cantidad||0),Minimo:k?'':Number(x.minimo||0),Lote:r.lote||'',Vence:r.vence||'',Recepcion:r.recep||'',Notas:r.nota||'',Envase:x.envase||'','Contenido por envase':Number(x.contenido||0),Proveedor:x.proveedor||''}))}),[20,32,16,8,11,10,14,12,12,30,12,14,18]);
+ add('Inventario',invFilas(insOrd()),INVW);
  add('Movimientos',S.movs.slice().sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')).map(m=>({Fecha:(m.fecha||'').replace('T',' '),Tipo:m.tipo==='despacho'?'despacho':m.tipo,Producto:conEnv(m),Insumo:m.insumo||'',Lote:m.loteCod||(m.lotes||[]).map(l=>l.cod).join(', '),Cantidad:Number(m.delta??m.cantidad??0),Cliente:m.cliente||'',Detalle:m.detalle||'',Anulado:m.anulado?'Sí':''})),[17,12,22,22,20,10,22,30,8]);
  const buf=X.write(wb,{bookType:'xlsx',type:'array'});await save(`Minilab_Stock_${today()}.xlsx`,new Blob([buf]))}
 /* ---- copia automática diaria en la nube (labs/{id}/respaldos): guarda los últimos 7 días ---- */
@@ -1126,6 +1143,9 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'logout':confirmBox('Cerrar sesión','<p>Para volver a entrar necesitarás tu correo y contraseña.</p>','Cerrar sesión',()=>Store.fu.signOut(Store.auth));break;
  case 'reset-pass':{const em=(document.querySelector('#lform [name=email]')||{}).value;if(!em){toast('Escribe tu correo primero','bad');break}Store.fu.sendPasswordResetEmail(Store.auth,em.trim()).then(()=>toast('Te enviamos un correo para cambiar la contraseña')).catch(()=>toast('No se pudo enviar el correo','bad'));break}
  case 'mok':{const f=MOK;closeModal();if(f)f();break}
+ case 'inv-exp':openInvExp();break;
+ case 'inv-pdf':invPdf();break;
+ case 'inv-xlsx':invXlsx();break;
  case 'pdf-stock':pdfStock();break;
  case 'pdf-mes':pdfMes();break;
  case 'xlsx':xlsx();break;
