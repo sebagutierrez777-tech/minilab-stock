@@ -335,7 +335,7 @@ function render(){if(Store.mode==='nube')saveCacheSoon();pending=false;document.
  const v=VIEWS[cur]||VIEWS.inicio;const h=v(),mm=$('#main');if(h===lastHTML&&mm.firstChild){return}lastHTML=h;if(!forceAnim)mm.classList.remove('enter');forceAnim=false;mm.innerHTML=h;after()}
 let lastHTML='',forceAnim=false,schT=0;
 
-const APPV='40';
+const APPV='41';
 function openMenu(){const est=($('#sync span')||{}).textContent||'';const u=Store.user&&Store.user.email||'';const rol={admin:'Administración',editor:'Puede editar',ver:'Solo ver'}[Store.rol]||'';const lab=Store.lab&&Store.lab.nombre||'';
  modal('Minilab Stock',`<div class="mnu"><div class="mnh"><div class="mnl"></div><div><b>Minilab Stock</b><span>Minilab TNT Osorno</span></div></div>
  <div class="mnr"><span>Estado</span><b>${esc(est)}</b></div>${u?`<div class="mnr"><span>Sesión</span><b>${esc(u)}</b></div>`:''}${rol?`<div class="mnr"><span>Permiso</span><b>${esc(rol)}</b></div>`:''}${lab?`<div class="mnr"><span>Laboratorio</span><b>${esc(lab)}</b></div>`:''}<div class="mnr"><span>Versión</span><b>${APPV}</b></div></div>`,
@@ -614,7 +614,7 @@ function drawChart(){const box=$('#chart');if(!box)return;const s=box.querySelec
 /* ========== modales ========== */
 let MOK=null;
 function modal(title,body,actions){$('#modal').innerHTML=`<div class="mbox" role="dialog" aria-modal="true"><div class="mh"><h2>${title}</h2><button class="icb" data-act="mclose" aria-label="Cerrar">×</button></div><div class="mb">${body}</div><div class="mf">${actions}</div></div>`;$('#modal').hidden=false;const f=$('#modal input,#modal select');if(f)f.focus()}
-function closeModal(){$('#modal').hidden=true;$('#modal').innerHTML='';MOK=null}
+function closeModal(){if(RAIN.on)RAIN.stop();$('#modal').hidden=true;$('#modal').innerHTML='';MOK=null}
 function confirmBox(title,html,ok,fn){modal(esc(title),html,`<button class="btn ghost" data-act="mclose">Cancelar</button><button class="btn" data-act="mok">${esc(ok)}</button>`);MOK=fn}
 const CATS=['Agares','Caldos','Aguas peptonadas'];
 const catOf=p=>CATS.includes(p.categoria)?p.categoria:/pepton/i.test(p.nombre||'')?'Aguas peptonadas':/caldo/i.test(p.nombre||'')?'Caldos':'Agares';
@@ -1132,6 +1132,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'fuente':Store.cfg('perfil',{...S.perfil,fuente:b.dataset.id});render();break;
  case 'theme':Store.cfg('perfil',{...S.perfil,tema:id});render();break;
  case 'wx':WX.open();break;
+ case 'wx-son':RAIN.toggle(WX.w.c);break;
  case 'menu':openMenu();break;
  case 'goinicio':closeModal();location.hash='#inicio';window.scrollTo(0,0);break;
  case 'refresh':doRefresh();break;
@@ -1166,6 +1167,28 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){const had=!!navig
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||shown)return;shown=true;const d=document.createElement('div');d.className='snack';d.innerHTML='<span>Hay una versión nueva de Minilab Stock.</span><button>Actualizar</button>';d.querySelector('button').onclick=()=>location.reload();document.body.appendChild(d)});
  navigator.serviceWorker.register('sw.js').catch(()=>{})}
 
+/* ---- sonido de lluvia (se genera en el momento, sin archivos): nivel 0 llovizna, 1 lluvia, 2 fuerte ---- */
+function lluviaPCM(sr,niv){const n=Math.round(sr*8),x=Math.round(sr*.6),R=Math.random,cfg=[[.125,26,.34],[.235,48,.27],[.34,70,.22]][niv],ch=[];
+ for(let k=0;k<2;k++){const t=new Float32Array(n+x);let a=0,b=0,c=0,h=0;const l1=1-Math.exp(-2*Math.PI*5200/sr),l2=1-Math.exp(-2*Math.PI*420/sr);
+  for(let i=0;i<n+x;i++){const w=R()*2-1;a+=l1*(w-a);b+=l2*(a-b);c+=.02*(w-c);h=a-b;t[i]=(h*1.15+c*(niv?1.5:.7))*cfg[0]*(1+.16*Math.sin(2*Math.PI*i/n*2+k))}
+  const o=new Float32Array(n);for(let i=0;i<n;i++){if(i<x){const p=i/x;o[i]=t[i]*Math.sqrt(p)+t[n+i]*Math.sqrt(1-p)}else o[i]=t[i]}ch.push(o)}
+ for(let d=0;d<cfg[1]*8;d++){const p=Math.floor(R()*n),f=900+R()*R()*3600,v=cfg[2]*(.15+R()*R()),len=Math.floor(sr*(.012+R()*.03)),pan=R(),gl=Math.sqrt(1-pan),gr=Math.sqrt(pan),dk=5/len;
+  for(let i=0;i<len;i++){const e=Math.min(1,i/(sr*.0012))*Math.exp(-i*dk),y=Math.sin(2*Math.PI*f*(1+.25*i/len)*i/sr)*e*v,q=(p+i)%n;ch[0][q]+=y*gl;ch[1][q]+=y*gr}}
+ return ch}
+const RAIN={on:false,k:'minilab.lluvia',buf:{},
+ quiere(){let v=null;try{v=localStorage.getItem(this.k)}catch(e){}return v?v==='si':FX.on('sonido')},
+ nivel(c){return c>=95||c===65||c===67||c===82?2:c>=51&&c<=57?0:1},
+ pinta(){const b=$('#wxs');if(!b)return;b.setAttribute('aria-pressed',this.on);b.setAttribute('aria-label',this.on?'Silenciar la lluvia':'Escuchar la lluvia');b.querySelector('.wxsn').innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>${this.on?'<path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11"/>':'<path d="M16 9.5l5 5M21 9.5l-5 5"/>'}</svg>${this.on?'Silenciar':'Escuchar'}`},
+ play(c){if(this.on)return;FX.unlock();const ac=FX.ac;if(!ac)return;this.on=true;this.pinta();const id=this.id={};
+  ac.resume().then(()=>{if(this.id!==id||!this.on)return;const niv=this.nivel(c),K=niv;let b=this.buf[K];if(!b||b.sampleRate!==ac.sampleRate){const p=lluviaPCM(ac.sampleRate,niv);b=this.buf[K]=ac.createBuffer(2,p[0].length,ac.sampleRate);p.forEach((x,i)=>b.copyToChannel(x,i))}
+   const s=ac.createBufferSource(),g=ac.createGain();s.buffer=b;s.loop=true;g.gain.setValueAtTime(0,ac.currentTime);g.gain.linearRampToValueAtTime(document.hidden?0:1,ac.currentTime+.9);s.connect(g);g.connect(ac.destination);s.start();this.s=s;this.g=g}).catch(()=>{this.on=false;this.pinta()})},
+ fade(v,t){const g=this.g,ac=FX.ac;if(!g||!ac)return;const n=ac.currentTime;g.gain.cancelScheduledValues(n);g.gain.setValueAtTime(g.gain.value,n);g.gain.linearRampToValueAtTime(v,n+t)},
+ stop(){this.on=false;this.id=null;const s=this.s;if(s){this.fade(0,.35);try{s.stop(FX.ac.currentTime+.4)}catch(e){}}this.s=this.g=null;this.pinta()},
+ toggle(c){const v=!this.on;try{localStorage.setItem(this.k,v?'si':'no')}catch(e){}v?this.play(c):this.stop()},
+ trueno(){const ac=FX.ac,t=Date.now();if(!this.on||!this.g||!ac||t-(this.tt||0)<9000)return;this.tt=t;const L=ac.sampleRate*4,b=ac.createBuffer(1,L,ac.sampleRate),d=b.getChannelData(0);let a=0;for(let i=0;i<L;i++){const q=i/ac.sampleRate;a+=.018*(Math.random()*2-1-a);d[i]=a*6*Math.min(1,q/.08)*Math.exp(-q*1.25)*(.7+.3*Math.sin(q*9+Math.sin(q*4)*2))}
+  const s=ac.createBufferSource();s.buffer=b;s.connect(this.g);s.start(ac.currentTime+.5+Math.random())}};
+document.addEventListener('keydown',e=>{const b=e.target;if((e.key==='Enter'||e.key===' ')&&b.matches&&b.matches('#wx,#wxs')){e.preventDefault();b.click()}});
+document.addEventListener('visibilitychange',()=>RAIN.fade(document.hidden?0:1,.4));
 const WX={k:'minilab.wx',
  ico(c,d){const st='fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';const cl='<path d="M7 18h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7 9.5 4.25 4.25 0 0 0 7 18z"/>';
   if(c===0)return d?`<svg viewBox="0 0 24 24" ${st}><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>`:`<svg viewBox="0 0 24 24" ${st}><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>`;
@@ -1179,14 +1202,14 @@ const WX={k:'minilab.wx',
  show(w){const el=$('#wx');if(!el||!w)return;this.w=w;el.innerHTML=this.ico(w.c,w.d)+`<div><b>${Math.round(w.t)}°C</b><small>Osorno · ${this.txt(w.c)}</small></div>`;el.hidden=false;el.setAttribute('data-act','wx');el.setAttribute('role','button');el.tabIndex=0},
  kind(c,d){return c>=95?'storm':(c>=71&&c<=77)||c===85||c===86?'snow':(c>=51&&c<=67)||(c>=80&&c<=82)?'rain':c===45||c===48?'fog':c===3?'cloud':c<=2?(d?(c===0?'sun':'psun'):(c===0?'night':'pnight')):'cloud'},
  dia(i){const f=new Date();f.setDate(f.getDate()+i);return i===0?'Hoy':i===1?'Mañana':f.toLocaleDateString('es-CL',{weekday:'long'}).replace(/^./,x=>x.toUpperCase())},
- open(){const w=this.w;if(!w)return;const k=this.kind(w.c,w.d);const dd=w.dd||[];const lo=Math.min(...dd.map(x=>x.mn),w.t),hi=Math.max(...dd.map(x=>x.mx),w.t),sp=Math.max(1,hi-lo);
+ open(){const w=this.w;if(!w)return;const k=this.kind(w.c,w.d),llu=k==='rain'||k==='storm';const dd=w.dd||[];const lo=Math.min(...dd.map(x=>x.mn),w.t),hi=Math.max(...dd.map(x=>x.mx),w.t),sp=Math.max(1,hi-lo);
   const dl=dd.map((x,i)=>`<div class="wxd"><span>${this.dia(i).slice(0,3)}</span><i>${this.ico(x.c,true)}</i><b>${Math.round(x.mx)}°<small>${Math.round(x.mn)}°</small></b><em>${Math.round(x.p)}%</em></div>`).join('');
   const m=(l,v,u,p)=>`<div class="wxc"><small>${l}</small><b>${v}<i>${u}</i></b>${p!=null?`<div class="wxp"><u style="width:${Math.max(4,Math.min(100,p))}%"></u></div>`:''}</div>`;
-  modal('Tiempo en Osorno',`<div class="wxs wx-${k}"><canvas id="wxc"></canvas><div class="wxo"></div><div class="wxt"><span>OSORNO</span><span class="wxl2">EN VIVO</span></div><div class="wxi"><b>${Math.round(w.t)}<i>°C</i></b><div class="wxs2"><div>${this.ico(w.c,w.d)}</div><span>${this.txt(w.c)}</span></div></div></div>
+  modal('Tiempo en Osorno',`<div class="wxs wx-${k}"${llu?' id="wxs" data-act="wx-son" role="button" tabindex="0"':''}><canvas id="wxc"></canvas>${llu?'<span class="wxsn"></span>':''}<div class="wxo"></div><div class="wxt"><span>OSORNO</span><span class="wxl2">EN VIVO</span></div><div class="wxi"><b>${Math.round(w.t)}<i>°C</i></b><div class="wxs2"><div>${this.ico(w.c,w.d)}</div><span>${this.txt(w.c)}</span></div></div></div>
   <div class="wxg">${m('Sensación',w.ap!=null?Math.round(w.ap):'—','°',null)}${m('Humedad',w.h!=null?Math.round(w.h):'—','%',w.h)}${m('Viento',w.v!=null?Math.round(w.v):'—',' km/h',w.v!=null?w.v/60*100:null)}</div>
   ${dl?`<div class="wxl">${dl}</div>`:''}<p class="wxf">Fuente: Open-Meteo · actualizado ${new Date(w.at).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}</p>`,'<button class="btn" data-act="mclose">Cerrar</button>');
   const mb=$('#modal .mbox');if(mb)mb.classList.add('wxm');
-  this.anim(k)},
+  this.anim(k);if(llu){RAIN.pinta();if(RAIN.quiere())RAIN.play(w.c)}},
  anim(k){const cv=$('#wxc');if(!cv)return;const box=cv.parentElement,W=cv.width=box.clientWidth,H=cv.height=box.clientHeight,x=cv.getContext('2d');const red=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const R=(a,b)=>a+Math.random()*(b-a);const N=k==='rain'?90:k==='storm'?130:k==='snow'?70:k==='night'||k==='pnight'?40:0;
   const P=Array.from({length:N},()=>({x:R(0,W),y:R(0,H),v:R(k==='snow'?.5:9,k==='snow'?1.6:16),r:R(1,3),o:R(.3,1)}));
@@ -1198,7 +1221,7 @@ const WX={k:'minilab.wx',
    const cc=k==='storm'?'rgba(60,66,90,.9)':k==='rain'?'rgba(120,135,160,.85)':k==='fog'?'rgba(230,236,240,.55)':k==='snow'?'rgba(225,232,242,.85)':'rgba(255,255,255,.85)';
    if(k!=='sun'&&k!=='night')C.forEach(c=>{c.x+=c.v;if(c.x>W+80)c.x=-100;cloud(c,cc)});
    if(k==='rain'||k==='storm'){x.strokeStyle='rgba(190,215,255,.7)';x.lineWidth=1.3;P.forEach(p=>{x.globalAlpha=p.o;x.beginPath();x.moveTo(p.x,p.y);x.lineTo(p.x-2,p.y+9);x.stroke();p.y+=p.v;p.x-=.6;if(p.y>H){p.y=-10;p.x=R(0,W)}});x.globalAlpha=1}
-   if(k==='storm'){if(fl<=0&&Math.random()<.008)fl=8;if(fl>0){x.fillStyle=`rgba(255,255,255,${fl/14})`;x.fillRect(0,0,W,H);fl--}}
+   if(k==='storm'){if(fl<=0&&Math.random()<.008){fl=8;RAIN.trueno()}if(fl>0){x.fillStyle=`rgba(255,255,255,${fl/14})`;x.fillRect(0,0,W,H);fl--}}
    if(k==='snow'){x.fillStyle='#fff';P.forEach(p=>{x.globalAlpha=p.o;x.beginPath();x.arc(p.x+Math.sin(t*.02+p.y*.05)*8,p.y,p.r,0,7);x.fill();p.y+=p.v;if(p.y>H){p.y=-5;p.x=R(0,W)}});x.globalAlpha=1}
    if(!red)requestAnimationFrame(fr)};fr()},
  async load(){let c=null;try{c=JSON.parse(localStorage.getItem(this.k)||'null')}catch(e){}
